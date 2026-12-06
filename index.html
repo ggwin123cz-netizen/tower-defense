@@ -131,7 +131,7 @@ kbd{font:600 10px/1 Inter,sans-serif;padding:3px 5px;border-radius:5px;backgroun
 .nextw .evc{margin-left:auto;display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border:1px solid;border-radius:99px;font-weight:700;font-size:10px;letter-spacing:.04em;cursor:help}.nextw .evc+.bt{margin-left:6px}
 .nextw .bt{margin-left:auto;color:var(--life);font-weight:700;font-size:10px;letter-spacing:.08em}
 /* End screen extras */
-.bump{animation:gbump .35s ease-out}@keyframes gbump{40%{transform:scale(1.18);color:#fff3c0}}
+.bump{animation:gbump .35s ease-out}.bump2{animation:gbump2 .35s ease-out}@keyframes gbump{40%{transform:scale(1.18);color:#fff3c0}}@keyframes gbump2{40%{transform:scale(1.18);color:#fff3c0}}
 [id^="s-"]:not([hidden]){animation:scrin .28s ease-out}@keyframes scrin{from{opacity:0;transform:translateY(8px)}}
 #mm:not([hidden]){animation:fadein .22s ease-out}#mm:not([hidden]) .mmbox{animation:popin .32s cubic-bezier(.2,.8,.3,1.2)}
 #ov:not([hidden]){animation:fadein .3s ease-out}#ov:not([hidden]) .menu{animation:popin .45s cubic-bezier(.2,.8,.3,1.3)}
@@ -2565,7 +2565,10 @@ const SIL={fl:0,fa:0,n:0,off:0,on:0,ctx:null,c:'rgba(16,20,14,.92)',w:3.4};
   // faint ones without reading them back from the canvas, and whether a colour string is faint is worked out once per string.
   // In the rim and flash passes every fill and stroke is drawn in the pass's own colour, so the colours the drawing code sets are
   // only remembered, not handed to the canvas; the rim colour is set once and left until silDraw restores the canvas.
-  const FC=new Map(),fs=v=>{let r=FC.get(v);if(r===undefined){if(FC.size>4000)FC.clear();r=/^rgba\([^)]*,\s*(0?\.[0-4]\d*|0)\s*\)$/.test(v);FC.set(v,r)}return r};
+  // A colour is faint as the canvas reads it: an rgba() with a plain decimal alpha is decided from the string; any other way of
+  // writing it (an alpha like 3e-7 or -0.1, #rrggbbaa, hsla(), transparent...) is handed once to a spare canvas and read back
+  const FC=new Map(),FN=document.createElement('canvas').getContext('2d'),FA=/^rgba\([^)]*,\s*(0?\.[0-4]\d*|0)\s*\)$/,
+    fs=v=>{let r=FC.get(v);if(r===undefined){if(FC.size>4000)FC.clear();if(/^rgba\([^)]*,\s*\d*\.?\d+\s*\)$/.test(v))r=FA.test(v);else{FN.fillStyle='#000';FN.fillStyle=v;r=FA.test(FN.fillStyle)}FC.set(v,r)}return r};
   const faint=(x,v)=>x.globalAlpha<.5||x.globalCompositeOperation!=='source-over'||(typeof v==='string'&&fs(v));
   const FD=Object.getOwnPropertyDescriptor(P,'fillStyle'),SD=Object.getOwnPropertyDescriptor(P,'strokeStyle'),FG=FD.get,FS=FD.set,SG=SD.get,SS=SD.set;
   Object.defineProperty(P,'fillStyle',{configurable:true,enumerable:true,get:FG,set(v){this._fs=v;if(!(SIL.on||SIL.fl)||this!==SIL.ctx)FS.call(this,v)}});
@@ -2662,10 +2665,38 @@ towerWall(sk,n);
   g.strokeStyle='rgba(0,0,0,.15)';g.lineWidth=.6;g.beginPath();g.arc(0,0,8.6,0,7);for(let i=0;i<6;i++){const an=i*1.047+.52;g.moveTo(Math.cos(an)*8.6,Math.sin(an)*8.6);g.lineTo(Math.cos(an)*11.7,Math.sin(an)*11.7)}g.stroke();
   g.beginPath();g.ellipse(1.5,2.5,10.5,9.5,0,0,7);g.fillStyle=cg('tsh',()=>{const r=g.createRadialGradient(1.5,2.5,2,1.5,2.5,10.5);r.addColorStop(0,'rgba(0,0,0,.36)');r.addColorStop(1,'rgba(0,0,0,0)');return r});g.fill();
 }
-function drawTower(t){silDraw(()=>drawTower0(t))}
-function drawTower0(t){
+// Slow machines: the towers are kept as pictures in one shared canvas and each frame only every other tower is redrawn there
+// (drawing the towers is the biggest part of drawing the board). qualGuard switches this on only when battles keep running under
+// about 50 frames a second. A tower that is popping (just built or upgraded), hovered or selected is drawn directly. Added light
+// cannot be kept in a picture, so on a tower with glowing marks (specialised, level 15+) the picture holds the outline of
+// everything and the tower itself, and the marks on top are drawn live in their usual order: the same layering as drawn directly.
+const TC={on:0,f:0,k:0,gen:0,c:null,x:null,n:0,cap:0,cols:8,ms:0,fresh:0},TCW=96,TCH=96,TCX=48,TCY=50,GB=g;
+let TCR=0; // 1 while a tower is being drawn into the shared canvas
+const tcLit=t=>t.sp!==undefined||tot(t)>=15,tcDirect=t=>T[t.k].trap||(t.pop||0)>0||t===st.sel||!!(st.hover&&st.hover.x===t.cx&&st.hover.y===t.cy);
+// Once per frame, before the towers are drawn: redraw into the shared canvas the towers whose turn it is (all of them in one go,
+// so the browser hands the shared canvas over once instead of once per tower)
+function tcPrep(){if(!TC.on)return;const k=CS,N=st.tw.length,mx=Math.floor(12e6/(TCW*TCH*k*k)/TC.cols)*TC.cols; // at most ~12 million pixels
+  if(TC.k!==k||!TC.c||TC.n>N+16){TC.k=k;TC.gen++;TC.n=0;TC.cap=Math.min(mx,Math.ceil((N+16)/TC.cols)*TC.cols);TC.c=document.createElement('canvas');TC.c.width=TC.cols*TCW*k;TC.c.height=TC.cap/TC.cols*TCH*k;TC.x=TC.c.getContext('2d');if(!TC.x){TC.on=0;TC.c=null;return}}
+  TC.f++;const due=[];
+  for(const t of st.tw){if(tcDirect(t)){t._tcd=1;continue}let c=t._tc;
+    if(!c||c.gen!==TC.gen){if(TC.n>=TC.cap){if(TC.cap<mx){TC.c=null;return tcPrep()}t._tc=null;continue}c=t._tc={gen:TC.gen,i:TC.n++,f:-1}}
+    if(c.f<0||t._tcd||(TC.f+c.i)%2===0){due.push(t);t._tcd=0}}
+  if(!due.length)return;TC.fresh=1;const o=g;g=TC.x;TCR=1;
+  try{for(const t of due){const c=t._tc,cx=c.i%TC.cols*TCW,cy=Math.floor(c.i/TC.cols)*TCH;
+    g.setTransform(k,0,0,k,0,0);g.clearRect(cx,cy,TCW,TCH);g.save();g.beginPath();g.rect(cx,cy,TCW,TCH);g.clip();g.translate(cx+TCX-t.x,cy+TCY-t.y);
+    if(tcLit(t))silDraw(()=>drawTower0(t,SIL.on?0:1));else silDraw(()=>drawTower0(t));g.restore();c.f=TC.f}}finally{TCR=0;g=o}}
+function drawTower(t){
+  if(TC.on&&g===GB&&!TCR){const c=t._tc;if(c&&c.gen===TC.gen&&c.f>=0&&!tcDirect(t)){const k=TC.k,cx=c.i%TC.cols*TCW,cy=Math.floor(c.i/TC.cols)*TCH;
+    // The first stamp after redrawing makes the browser finish the shared canvas (on a machine without graphics acceleration that is
+    // where the redrawing really happens); that time is kept apart (TC.ms) so the guards keep judging the board's own drawing
+    if(TC.fresh){const a=performance.now();g.drawImage(TC.c,cx*k,cy*k,TCW*k,TCH*k,t.x-TCX,t.y-TCY,TCW,TCH);TC.ms+=performance.now()-a;TC.fresh=0}
+    else g.drawImage(TC.c,cx*k,cy*k,TCW*k,TCH*k,t.x-TCX,t.y-TCY,TCW,TCH);
+    if(tcLit(t))drawTower0(t,2);return}}
+  silDraw(()=>drawTower0(t))}
+// part: everything (0), the tower without the marks on top (1), only the marks on top (2), see tcPrep
+function drawTower0(t,part){
   const pp=t.pop||0,n=tot(t),sc=(t.cx!==undefined?.86*(1+Math.min(.1,n*.01)):1+Math.min(.25,n*.02))*(1+pp*.35*Math.sin(pp*Math.PI*3)),k=t.k,fl=t.fl||0,sk=SK[t.skin||save.eq[k]]||SK.classic,MT=c=>sk.m||c;
-  g.save();g.translate(t.x,t.y);g.scale(sc,sc);
+  if(part!==2){g.save();g.translate(t.x,t.y);g.scale(sc,sc);
   const sg=sk.tw===k?SIGD[k]:null;
   // Base: stone plinth, coloured trim ring and inner platform (all recoloured by the skin). Traps lie flat on the path instead.
   if(!T[k].trap){
@@ -2888,7 +2919,7 @@ function drawTower0(t){
       if(fl>0)for(let i=0;i<3;i++)cir(26+i*3,(i-1)*2,(2+i)*fl,'rgba(200,200,200,'+(fl*.35)+')');
     }
   }
-  g.restore();const ty=T[k].trap?t.y:t.y-TWL*sc;
+  g.restore()}if(part===1)return;const ty=T[k].trap?t.y:t.y-TWL*sc;
   // Status effects from enemies and beacons
   if(t.frz>0){cir(t.x,ty,16*sc,'rgba(170,225,255,.55)');g.strokeStyle='rgba(255,255,255,.9)';g.lineWidth=1.3;for(let i=0;i<6;i++){const an=i*1.047;g.beginPath();g.moveTo(t.x+Math.cos(an)*4,ty+Math.sin(an)*4);g.lineTo(t.x+Math.cos(an)*14*sc,ty+Math.sin(an)*14*sc);g.stroke()}}
   if(t.stn>0)for(let i=0;i<3;i++){const an=tm*5+i*2.094;star(t.x+Math.cos(an)*10,ty-19+Math.sin(an)*3,3.2,'#ffe066')}
@@ -3346,7 +3377,7 @@ function draw(){
   for(const t of st.tw)if(T[t.k].trap)drawTower(t);
   for(const c of st.corpses){const p=1-c.t/.32,e=c.e;g.save();g.globalAlpha=1-p;g.translate(e.x,e.y-2);g.scale(1+p*.5,1-p*.85);try{SH[e.sh](e,e.z,0,0)}catch(_){}g.restore()}
   if(MP)for(const t of st.tw)if(!T[t.k].trap)ownerRing(t);
-  for(const t of [...st.tw].sort((a,b)=>a.y-b.y))if(!T[t.k].trap)drawTower(t);
+  tcPrep();for(const t of [...st.tw].sort((a,b)=>a.y-b.y))if(!T[t.k].trap)drawTower(t);
   for(const e of [...st.en].sort((a,b)=>a.y-b.y))drawEnemy(e);
   castle();
   // Muzzle flashes light up the area around a tower that just fired; Overcharge makes towers glow
@@ -3447,34 +3478,39 @@ let UIG=null;
 let UIW=null;
 function ui(){{const w=inGame&&!st.run&&!st.over&&$('mm').hidden;if(w!==UIW){UIW=w;$('start').classList.toggle('idle',w)}}
   const ig=inGame&&$('mm').hidden;if(ig!==UIG){UIG=ig;document.body.classList.toggle('ingame',ig)}cgPlay();if(HSHOW&&!$('mm').hidden&&!$('s-home').hidden&&!document.hidden)HSHOW();ui0();if(MP)mpUi();tutTick()}
+// The HUD is written only where something changed: writing the same text, markup or style again on every frame
+// made the browser restyle and lay out the page on every frame
+const setT=(el,v)=>{v=String(v);if(el.textContent!==v)el.textContent=v},setH=(el,v)=>{if(el._h!==v){el._h=v;el.innerHTML=v}},
+  setSt=(el,p,v)=>{const k='_s'+p;if(el[k]!==v){el[k]=v;if(p[0]==='-')el.style.setProperty(p,v);else el.style[p]=v}},setB=(el,p,v)=>{v=!!v;if(el[p]!==v)el[p]=v};
 function ui0(){
-  {const gv=Math.floor(goldOf()),ge=$('gold');if(gv>(+ge.dataset.v||0)+0){ge.classList.remove('bump');void ge.offsetWidth;ge.classList.add('bump')}ge.dataset.v=gv;const sh=+ge.dataset.s||0,nv=Math.abs(gv-sh)<2?gv:Math.round(sh+(gv-sh)*.25);ge.dataset.s=nv;ge.textContent=nv}$('lives').textContent=st.lives;$('g2').textContent=save.gems;
-  $('wave').innerHTML=st.wave+(RUN.en?'<small>endless</small>':'<small>/ '+MAXW+'</small>');$('wbar').style.width=(RUN.en?(st.wave%10)*10:Math.min(100,st.wave/MAXW*100))+'%';
+  // Gold counts up to its new value and bumps when it grows; the two bump classes take turns so the animation restarts without a layout
+  {const gv=Math.floor(goldOf()),ge=$('gold');if(gv>(ge._v||0)){const b=ge.classList.contains('bump');ge.classList.toggle('bump',!b);ge.classList.toggle('bump2',b)}ge._v=gv;const sh=ge._s||0,nv=Math.abs(gv-sh)<2?gv:Math.round(sh+(gv-sh)*.25);ge._s=nv;setT(ge,nv)}setT($('lives'),st.lives);setT($('g2'),save.gems);
+  setH($('wave'),st.wave+(RUN.en?'<small>endless</small>':'<small>/ '+MAXW+'</small>'));setSt($('wbar'),'width',(RUN.en?(st.wave%10)*10:Math.min(100,st.wave/MAXW*100))+'%');
   $('lives').parentElement.classList.toggle('low',st.lives>0&&st.lives<=Math.max(3,DIFFS[dif].l*.25));
   const eb=earlyBonus(),sb=$('start'),sh=eb?'<svg width="14" height="14" viewBox="0 0 24 24"><path d="M3 5l8 7-8 7zM12 5l8 7-8 7z" fill="currentColor"/></svg>Call wave '+(st.wave+1)+' early <b>+'+eb+'</b>':'<svg width="14" height="14" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>Start wave';
-  sb.disabled=st.over||(st.run&&!eb);sb.classList.toggle('early',!!eb);if(sb.dataset.h!==sh){sb.dataset.h=sh;sb.innerHTML=sh+'<kbd>Space</kbd>';sb.title=eb?'Start the next wave now for bonus gold. The sooner you call it, the bigger the bonus.':''}
-  for(const s of SPELLS){const b=$('sp-'+s.k),r=st.scd[s.k];if(!b)continue;b.style.setProperty('--p',r/s.cd);const tx=r>0?Math.ceil(r):'',em=b.querySelector('em');if(em.textContent!=String(tx))em.textContent=tx;b.classList.toggle('ready',r<=0&&inGame&&!st.over&&!chNoSpell());b.classList.toggle('off',chNoSpell());b.classList.toggle('aim',st.aim===s.k)}
-  $('pause').textContent=st.pause?'Resume':'Pause';$('pause').classList.toggle('on',!!st.pause);
+  setB(sb,'disabled',st.over||(st.run&&!eb));sb.classList.toggle('early',!!eb);if(sb.dataset.h!==sh){sb.dataset.h=sh;sb.innerHTML=sh+'<kbd>Space</kbd>';sb.title=eb?'Start the next wave now for bonus gold. The sooner you call it, the bigger the bonus.':''}
+  for(const s of SPELLS){const b=$('sp-'+s.k),r=st.scd[s.k];if(!b)continue;setSt(b,'--p',String(r/s.cd));const tx=r>0?Math.ceil(r):'',em=b.querySelector('em');if(em.textContent!=String(tx))em.textContent=tx;b.classList.toggle('ready',r<=0&&inGame&&!st.over&&!chNoSpell());b.classList.toggle('off',chNoSpell());b.classList.toggle('aim',st.aim===s.k)}
+  setT($('pause'),st.pause?'Resume':'Pause');$('pause').classList.toggle('on',!!st.pause);
   renderNext();
   AV.forEach(k=>{const b=$('t-'+k);if(!b)return;b.classList.toggle('on',st.type===k);b.classList.toggle('poor',goldOf()<bcost(k))});
   {const k=st.type,h=T[k]?'<b>'+T[k].n+'</b> · <em>'+bcost(k)+' gold</em><br>'+DESC[k]:'';if($('tsel').dataset.h!==h){$('tsel').dataset.h=h;$('tsel').innerHTML=h}}
-  const t=st.sel;$('info').hidden=!t||!$('mm').hidden;
+  const t=st.sel;setB($('info'),'hidden',!t||!$('mm').hidden);
   if(t){
     const B=T[t.k],ih=B.n+'<span>Level '+tot(t)+(MP&&st.P[t.ow]?' · '+escH(st.P[t.ow].name):'')+'</span>';if($('in').dataset.h!==ih){$('in').dataset.h=ih;$('in').innerHTML=ih}
-    $('dm').innerHTML=B.bank?'Interest <strong>'+(t.bint*100).toFixed(1)+'%</strong> (max '+t.bcap+') &nbsp;·&nbsp; Earned <strong>'+fmt(t.dmg||0)+'</strong>':B.gen?'Gold produced <strong>'+fmt(t.dmg||0)+'</strong>':B.buff?'Boost <strong>+'+Math.round(t.bd*100)+'%</strong> &nbsp;·&nbsp; Ward <strong>'+Math.round(t.wd*100)+'%</strong>':'Damage dealt <strong>'+fmt(t.dmg||0)+'</strong> &nbsp;·&nbsp; Kills <strong>'+(t.kills||0)+'</strong>';
+    setH($('dm'),B.bank?'Interest <strong>'+(t.bint*100).toFixed(1)+'%</strong> (max '+t.bcap+') &nbsp;·&nbsp; Earned <strong>'+fmt(t.dmg||0)+'</strong>':B.gen?'Gold produced <strong>'+fmt(t.dmg||0)+'</strong>':B.buff?'Boost <strong>+'+Math.round(t.bd*100)+'%</strong> &nbsp;·&nbsp; Ward <strong>'+Math.round(t.wd*100)+'%</strong>':'Damage dealt <strong>'+fmt(t.dmg||0)+'</strong> &nbsp;·&nbsp; Kills <strong>'+(t.kills||0)+'</strong>');
     const r=cv.getBoundingClientRect(),k=r.width/(W*C),inf=$('info'),pw=inf.offsetWidth||244,ph=inf.offsetHeight||220,tx=r.left+t.x*k,ty=r.top+t.y*k,rt=tx+30*k+pw<r.right;
-    if(ph<=r.height&&(rt||tx-30*k-pw>=r.left)){const top=Math.max(r.top+4,Math.min(r.bottom-ph-4,ty-ph/2));inf.className=rt?'r':'l';inf.style.left=(rt?tx+30*k:tx-30*k-pw)+'px';inf.style.top=top+'px';inf.style.setProperty('--ay',(ty-top)+'px')}
+    if(ph<=r.height&&(rt||tx-30*k-pw>=r.left)){const top=Math.max(r.top+4,Math.min(r.bottom-ph-4,ty-ph/2));if(inf.className!==(rt?'r':'l'))inf.className=rt?'r':'l';setSt(inf,'left',(rt?tx+30*k:tx-30*k-pw)+'px');setSt(inf,'top',top+'px');setSt(inf,'--ay',(ty-top)+'px')}
     // No room beside the tower, or the window is taller than the board (phones): under the board, pointing up at the tower
-    else{const left=Math.max(8,Math.min(innerWidth-pw-8,tx-pw/2));inf.className='b';inf.style.left=left+'px';inf.style.top=Math.max(8,Math.min(innerHeight-ph-8,r.bottom+10))+'px';inf.style.setProperty('--ax',(tx-left)+'px')}
-    for(const s in STATS){const b=$('u-'+s);b.hidden=(s==='z'&&!hasZ(t))||(s==='r'&&(B.gen||B.bank))||(s==='s'&&(B.buff||B.bank));if(b.hidden)continue;const m=t.u[s]>=MAXU;let pips='';for(let i=0;i<MAXU;i++)pips+=i<t.u[s]?'<i class="f"></i>':'<i></i>';
-      const hh='<span>'+upName(t,s)+'<small>'+upPrev(t,s)+'</small></span><em>'+pips+'</em><strong>'+(m?'MAX':upCost(t,s))+'</strong>';if(b.dataset.h!==hh){b.dataset.h=hh;b.innerHTML=hh}b.disabled=m||goldOf()<upCost(t,s)||tot(t)>=chMaxLv()}
-    const ub=$('u-t');ub.hidden=!hasTarget(t);if(!ub.hidden){const h2='<span>Target</span><strong style="color:var(--fg);min-width:0">'+TGN[t.tg||'first']+' ⟳</strong>';if(ub.dataset.h!==h2){ub.dataset.h=h2;ub.innerHTML=h2}}
+    else{const left=Math.max(8,Math.min(innerWidth-pw-8,tx-pw/2));if(inf.className!=='b')inf.className='b';setSt(inf,'left',left+'px');setSt(inf,'top',Math.max(8,Math.min(innerHeight-ph-8,r.bottom+10))+'px');setSt(inf,'--ax',(tx-left)+'px')}
+    for(const s in STATS){const b=$('u-'+s);setB(b,'hidden',(s==='z'&&!hasZ(t))||(s==='r'&&(B.gen||B.bank))||(s==='s'&&(B.buff||B.bank)));if(b.hidden)continue;const m=t.u[s]>=MAXU;let pips='';for(let i=0;i<MAXU;i++)pips+=i<t.u[s]?'<i class="f"></i>':'<i></i>';
+      const hh='<span>'+upName(t,s)+'<small>'+upPrev(t,s)+'</small></span><em>'+pips+'</em><strong>'+(m?'MAX':upCost(t,s))+'</strong>';if(b.dataset.h!==hh){b.dataset.h=hh;b.innerHTML=hh}setB(b,'disabled',m||goldOf()<upCost(t,s)||tot(t)>=chMaxLv())}
+    const ub=$('u-t');setB(ub,'hidden',!hasTarget(t));if(!ub.hidden){const h2='<span>Target</span><strong style="color:var(--fg);min-width:0">'+TGN[t.tg||'first']+' ⟳</strong>';if(ub.dataset.h!==h2){ub.dataset.h=h2;ub.innerHTML=h2}}
     {const S=SPEC[t.k],el=$('u-sp');let h='';
       if(S){if(t.sp!==undefined){const x=S[t.sp];h='<div class="spd'+(t.sp?' b':'')+'"><b>★ '+x.n+'</b><small>'+x.d+'</small></div>'}
         else if(tot(t)<SPLV)h='<div class="spl">★ Choose a specialization at level '+SPLV+' (now '+tot(t)+')</div>';
         else h='<div class="spt">Specialize · pick one for good</div>'+S.map((x,i)=>'<button data-sp="'+i+'"><span>★ '+x.n+'<small>'+x.d+'</small></span><strong>'+spCost(t.k)+'</strong></button>').join('')}
-      if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h}el.querySelectorAll('button').forEach(b=>b.disabled=goldOf()<spCost(t.k));}
-    $('sell').textContent='Sell for '+Math.floor(t.inv*refund());
+      if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h}for(const b of el.querySelectorAll('button'))setB(b,'disabled',goldOf()<spCost(t.k))}
+    setT($('sell'),'Sell for '+Math.floor(t.inv*refund()));
   }
 }
 let nwKey='';
@@ -4705,25 +4741,40 @@ function skyBuild(w,h,dp){SKY.w=w;SKY.h=h;
    q.fillRect(tx,ty-104,34,104);q.fillRect(tx-4,ty-112,42,10);for(let k=0;k<4;k++)q.fillRect(tx-4+k*11.6,ty-120,7,9);
    q.beginPath();q.moveTo(tx+34,ty-60);q.lineTo(tx+62,ty-60);q.lineTo(tx+62,ty);q.lineTo(tx+34,ty);q.fill();for(let k=0;k<3;k++)q.fillRect(tx+36+k*9,ty-66,6,7);q.fillRect(tx+16,ty-150,1.8,32)}
 }
-// The lights fill the whole page behind the game; while the main menu is open outside a game they are drawn on the menu's own canvas instead
-function skyDraw(t){const mb=$('mmbg'),menu=!$('mm').hidden&&!inGame,el=menu?mb:$('pgbg');if(mb.style.display!==(menu?'block':'none'))mb.style.display=menu?'block':'none';
-  const w=el.clientWidth,h=el.clientHeight,dp=1;if(!w||!h)return;if(SKY.w!==w||SKY.h!==h)skyBuild(w,h,dp);if(SKY.still)t=40;
-  if(el.width!==Math.round(w*dp)||el.height!==Math.round(h*dp)){el.width=Math.round(w*dp);el.height=Math.round(h*dp)}
-  const x=el.getContext('2d'),hz=SKY.hz;x.setTransform(dp,0,0,dp,0,0);
+// The lights fill the whole page behind the game; while the main menu is open outside a game they are drawn on the menu's own canvas instead.
+// During a battle the sky is drawn in three parts on three frames, on a spare canvas that is shown once it is complete:
+// a frame that drew the whole sky took clearly longer than the frames around it, which showed as a stutter on slow machines.
+let SKYC=null;
+function skyDraw(t,part){const mb=$('mmbg'),menu=!$('mm').hidden&&!inGame,el=menu?mb:$('pgbg');if(mb.style.display!==(menu?'block':'none'))mb.style.display=menu?'block':'none';
+  if(part===undefined||menu){SKYC=null;const c=skyStart(el,t,el);if(c){skyP0(c);skyP1(c);skyP2(c)}return}
+  if(part===0){SKYC=skyStart(el,t,SKY.o||(SKY.o=document.createElement('canvas')));if(SKYC)skyP0(SKYC);return}
+  const c=SKYC;if(!c||c.el!==el||SKY.w!==c.w||SKY.h!==c.h){SKYC=null;return}
+  if(part===1){skyP1(c);return}
+  skyP2(c);SKYC=null;if(el.width!==c.c.width||el.height!==c.c.height){el.width=c.c.width;el.height=c.c.height}
+  const x=el.getContext('2d');x.setTransform(1,0,0,1,0,0);x.drawImage(c.c,0,0)}
+function skyStart(el,t,cnv){const w=el.clientWidth,h=el.clientHeight,dp=1;if(!w||!h)return null;if(SKY.w!==w||SKY.h!==h)skyBuild(w,h,dp);if(SKY.still)t=40;
+  if(cnv.width!==Math.round(w*dp)||cnv.height!==Math.round(h*dp)){cnv.width=Math.round(w*dp);cnv.height=Math.round(h*dp)}
+  const x=cnv.getContext('2d');x.setTransform(dp,0,0,dp,0,0);return{el,c:cnv,x,t,w,h,dp,hz:SKY.hz}}
+// Night sky: gradient, twinkling stars and now and then a shooting star
+function skyP0({x,t,w,hz}){
   let g=x.createLinearGradient(0,0,0,hz);g.addColorStop(0,'#020814');g.addColorStop(.55,'#04192a');g.addColorStop(1,'#0b3a44');x.fillStyle=g;x.fillRect(0,0,w,hz);
   for(const q of SKY.st){const a=.4+.6*Math.sin(t*q.s+q.p);x.fillStyle=q.c<.15?'rgba(170,210,255,'+a+')':q.c>.9?'rgba(255,230,200,'+a+')':'rgba(255,255,255,'+a+')';x.fillRect(q.x-q.r,q.y-q.r,q.r*2,q.r*2);
     if(q.r>1.45){x.fillStyle='rgba(255,255,255,'+a*.35+')';x.fillRect(q.x-q.r*3.5,q.y-.4,q.r*7,.8);x.fillRect(q.x-.4,q.y-q.r*3.5,.8,q.r*7)}}
   // Shooting star now and then
   {const n=Math.floor(t/7),u=(t-n*7)/.8;if(u<1){const sx=w*(.2+((n*9301+49297)%233280)/233280*.6),sy=hz*(.08+(n*7919%97)/97*.3),dx=-240*u,dy=110*u,a=Math.sin(u*Math.PI);
-    g=x.createLinearGradient(sx+dx,sy+dy,sx+dx+84,sy+dy-38);g.addColorStop(0,'rgba(255,255,255,'+a+')');g.addColorStop(1,'rgba(255,255,255,0)');x.strokeStyle=g;x.lineWidth=1.6;x.lineCap='round';x.beginPath();x.moveTo(sx+dx,sy+dy);x.lineTo(sx+dx+84,sy+dy-38);x.stroke()}}
-  // Aurora: curtains of light with a bright lower hem, fading upward, shot through with moving rays
+    g=x.createLinearGradient(sx+dx,sy+dy,sx+dx+84,sy+dy-38);g.addColorStop(0,'rgba(255,255,255,'+a+')');g.addColorStop(1,'rgba(255,255,255,0)');x.strokeStyle=g;x.lineWidth=1.6;x.lineCap='round';x.beginPath();x.moveTo(sx+dx,sy+dy);x.lineTo(sx+dx+84,sy+dy-38);x.stroke()}}}
+// Aurora: curtains of light with a bright lower hem, fading upward, shot through with moving rays (drawn small, stretched over the sky later)
+function skyP1({t}){
   {const A=SKY.au,q=A.getContext('2d'),aw=A.width,ah=A.height;q.clearRect(0,0,aw,ah);q.globalCompositeOperation='lighter';
    [['70,255,165',.56,1,.50],['60,225,255',.40,1.35,.36],['185,105,255',.30,.75,.46],['120,255,190',.70,1.6,.26]].forEach(([c,yb,sp,hh],i)=>{let S=SKY.sp[c];
      if(!S){S=SKY.sp[c]=document.createElement('canvas');S.width=1;S.height=64;const k=S.getContext('2d'),gr=k.createLinearGradient(0,0,0,64);gr.addColorStop(0,'rgba('+c+',0)');gr.addColorStop(.55,'rgba('+c+',.22)');gr.addColorStop(.86,'rgba('+c+',.8)');gr.addColorStop(.93,'rgba(235,255,245,.75)');gr.addColorStop(1,'rgba('+c+',0)');k.fillStyle=gr;k.fillRect(0,0,1,64)}
      for(let px=0;px<aw;px+=2){const X=px*4,y0=ah*yb+(Math.sin(X*.0034+t*.2*sp+i*2.1)*.13+Math.sin(X*.0105-t*.27+i)*.05+Math.sin(X*.027+t*.5+i*4)*.012)*ah,
        ray=.5+.5*Math.sin(X*.09+i*5+Math.sin(X*.013+t*.7)*3),k=(.3+.7*ray)*(.55+.45*Math.sin(X*.0052+t*.45*sp+i*3)),hh2=ah*hh*(.55+.45*Math.sin(X*.0075-t*.33+i*1.3))*(.8+.2*ray);
        q.globalAlpha=Math.max(0,k);q.drawImage(S,px,y0-hh2,2,hh2)}});
-   q.globalAlpha=1;q.globalCompositeOperation='source-over';
+   q.globalAlpha=1;q.globalCompositeOperation='source-over'}}
+// The aurora over the sky, the mountains, the lake with the lights mirrored in it, the shore and the watchtower
+function skyP2({x,t,w,h,dp,hz}){
+  {const A=SKY.au,aw=A.width,ah=A.height;let g;
    x.save();x.globalCompositeOperation='lighter';x.imageSmoothingEnabled=true;x.drawImage(A,0,0,w,hz);x.restore();
    x.setTransform(1,0,0,1,0,0);x.drawImage(SKY.mt,0,0);x.setTransform(dp,0,0,dp,0,0);
    // The lake: dark water, the lights mirrored in it, and slow ripples
@@ -4733,22 +4784,34 @@ function skyDraw(t){const mb=$('mmbg'),menu=!$('mm').hidden&&!inGame,el=menu?mb:
    x.fillStyle='rgba(160,255,225,.10)';x.fillRect(0,hz,w,1.2)}
   x.setTransform(1,0,0,1,0,0);x.drawImage(SKY.fg,0,0);x.setTransform(dp,0,0,dp,0,0);
   // The watchtower: a warm window and a flag in the wind
-  {const tx=SKY.tx,ty=SKY.ty,f=.75+.25*Math.sin(t*3)*Math.sin(t*7.3);x.fillStyle='rgba(255,190,90,'+f+')';x.fillRect(tx+14,ty-78,6,10);x.fillRect(tx+45,ty-40,5,8);
+  {const tx=SKY.tx,ty=SKY.ty,f=.75+.25*Math.sin(t*3)*Math.sin(t*7.3);let g;x.fillStyle='rgba(255,190,90,'+f+')';x.fillRect(tx+14,ty-78,6,10);x.fillRect(tx+45,ty-40,5,8);
    g=x.createRadialGradient(tx+17,ty-73,0,tx+17,ty-73,34);g.addColorStop(0,'rgba(255,180,80,'+.3*f+')');g.addColorStop(1,'rgba(255,180,80,0)');x.fillStyle=g;x.fillRect(tx-20,ty-110,74,74);
    x.fillStyle='#c0392b';x.beginPath();x.moveTo(tx+17.8,ty-150);x.quadraticCurveTo(tx+27,ty-149+Math.sin(t*4)*2.5,tx+35,ty-145+Math.sin(t*4+1)*2.5);x.lineTo(tx+17.8,ty-139);x.fill()}
 }
 let skyN=0;
-// Slow screen guard: if a battle runs under about 40 fps while our own code uses well under half of each frame, the time goes
-// into filling pixels (a weak graphics chip), so the board's canvas steps down in resolution: 3x -> 2x -> 1.5x, at most once
-// per 4 seconds of play. Slow code is the rim pass's job (silGuard), so a frame that is busy in script never lowers it.
-const QG={n:0,t:0,js:0,last:0};
+// Slow screen guard: if a battle keeps running under about 50 fps, the towers are first drawn from pictures kept in a shared canvas (tcPrep).
+// If it still runs under about 40 fps while our own code uses well under half of each frame, the time goes into filling pixels
+// (a weak graphics chip), so the board's canvas steps down in resolution: 3x -> 2x -> 1.5x, at most once per 4 seconds of play.
+// Slow code is the rim pass's job (silGuard), so a frame that is busy in script never lowers it.
+const QG={n:0,t:0,js:0,last:0,slow:0};
 function setBoardScale(k){CS=k;cv.width=W*C*k;cv.height=H*C*k;g.setTransform(k,0,0,k,0,0);g._sk=[];g._fs=g._ss=undefined;g._rim=0}
 function qualGuard(ts,ms){const dt=ts-QG.last;QG.last=ts;
   if(!inGame||paused||st.pause||st.over||!$('mm').hidden||document.hidden||dt>250||!(dt>0)){QG.n=QG.t=QG.js=0;return}
   QG.n++;QG.t+=dt;QG.js+=ms;if(QG.t<4000)return;
   const fr=QG.t/QG.n,js=QG.js/QG.n;QG.n=QG.t=QG.js=0;
-  if(fr>25&&js<fr*.45&&CS>1.5)setBoardScale(CS>2?2:1.5)}
-function loop(ts){const t0=performance.now();simStep(ts);{const t1=performance.now();draw();silGuard(performance.now()-t1)}ui();if(++skyN%(inGame&&$('mm').hidden?3:1)===0)skyDraw(ts/1000);qualGuard(ts,performance.now()-t0);requestAnimationFrame(loop)}
+  // Under ~50 fps for two checks in a row (8 seconds, so the first moments of a battle cannot trigger it): towers from the shared
+  // canvas first (see tcPrep), then a lower resolution
+  QG.slow=fr>20?QG.slow+1:0;if(QG.slow>=2&&!TC.on){TC.on=1;return}
+  if(TC.on&&fr>25&&js<fr*.45&&CS>1.5)setBoardScale(CS>2?2:1.5)}
+// Screens faster than about 105 Hz (120 or 144 Hz laptops and phones) get a new picture on every other refresh: an even
+// 60 or 72 frames a second instead of a rate that keeps falling between 120 and 60, which shows as stutter, and the game
+// does half the work (cooler, quieter, longer battery). Everything moves by elapsed time, so play is the same at any rate.
+let lastF=-1e9;
+function loop(ts){if(ts>=lastF&&ts-lastF<9.5){requestAnimationFrame(loop);return}lastF=ts;
+  const t0=performance.now();TC.ms=0;simStep(ts);{const t1=performance.now();draw();silGuard(performance.now()-t1-TC.ms)}ui();
+  // In battle the sky is redrawn over three frames (see skyDraw); in the menus every frame
+  skyN++;if(inGame&&$('mm').hidden)skyDraw(ts/1000,skyN%3);else skyDraw(ts/1000);
+  qualGuard(ts,performance.now()-t0-TC.ms);requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 // Co-op host: a hidden tab gets no animation frames, which froze the game for everyone.
 // A worker's timer keeps the host's game going (without drawing) while the tab is hidden.
