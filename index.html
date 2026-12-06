@@ -234,7 +234,7 @@ kbd{font:600 10px/1 Inter,sans-serif;padding:3px 5px;border-radius:5px;backgroun
 /* Short screens: smaller title, no showcase picture, so Play is visible without scrolling */
 @media (max-height:560px){.hero h2{font-size:44px}.hero p{margin:6px 0 8px}.hero #show{display:none!important}.scr{padding:14px}.home{gap:16px}}
 /* Main menu */
-#mm{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(1000px 600px at 75% 0,rgba(76,141,255,.16),transparent 70%),radial-gradient(800px 600px at 0 100%,rgba(140,90,255,.10),transparent 70%),rgba(8,11,15,.86);backdrop-filter:blur(10px)}
+#mm{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px;background:radial-gradient(1000px 600px at 75% 0,rgba(76,141,255,.16),transparent 70%),radial-gradient(800px 600px at 0 100%,rgba(140,90,255,.10),transparent 70%),rgba(8,11,15,.86);backdrop-filter:blur(10px)}#mm.sky{backdrop-filter:none}
 #mmbg{position:absolute;inset:0;width:100%;height:100%;display:none}
 #pgbg{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 .side .panel,.side .stat,.side .nextw{background:rgba(13,18,26,.6)}.side .tw:not(.on){background:rgba(22,30,40,.62)}
@@ -4745,7 +4745,7 @@ function skyBuild(w,h,dp){SKY.w=w;SKY.h=h;
 // During a battle the sky is drawn in three parts on three frames, on a spare canvas that is shown once it is complete:
 // a frame that drew the whole sky took clearly longer than the frames around it, which showed as a stutter on slow machines.
 let SKYC=null;
-function skyDraw(t,part){const mb=$('mmbg'),menu=!$('mm').hidden&&!inGame,el=menu?mb:$('pgbg');if(mb.style.display!==(menu?'block':'none'))mb.style.display=menu?'block':'none';
+function skyDraw(t,part){const mb=$('mmbg'),menu=!$('mm').hidden&&!inGame,el=menu?mb:$('pgbg');if(mb.style.display!==(menu?'block':'none')){mb.style.display=menu?'block':'none';$('mm').classList.toggle('sky',menu)}
   if(part===undefined||menu){SKYC=null;const c=skyStart(el,t,el);if(c){skyP0(c);skyP1(c);skyP2(c)}return}
   if(part===0){SKYC=skyStart(el,t,SKY.o||(SKY.o=document.createElement('canvas')));if(SKYC)skyP0(SKYC);return}
   const c=SKYC;if(!c||c.el!==el||SKY.w!==c.w||SKY.h!==c.h){SKYC=null;return}
