@@ -1494,6 +1494,7 @@ const road=new Set(),keep=new Set(); // keep: tiles under the castle, where no t
 function setMap(m,l=0,L0){cur=m;lay=l;const L=L0||MAPS[m].ly[l];LK=L.k||1;route=L.r;const PP=!L0&&PATHS[m+','+l];wp=(PP?PP.r:route).map(([x,y])=>({x:x*C+C/2,y:y*C+C/2}));customMap=!!L0;deco=new Set(MAPIMG[m+','+l]&&!L0?(PAINTOBJ[m+','+l]||'').split(';').filter(Boolean):L.d);road.clear();
 for(let i=0;i<route.length-1;i++){const[a,b]=route[i],[c,d]=route[i+1],sx=Math.sign(c-a),sy=Math.sign(d-b);let x=a,y=b;for(;;){road.add(x+','+y);if(x===c&&y===d)break;x+=sx;y+=sy}}
 if(PP){road.clear();PP.b.split(';').forEach(t=>road.add(t))}
+freeSet(m+','+l,!!L0);
 {const c=castlePos();keep.clear();for(let ty=Math.floor((c.gy-40)/C);ty<=Math.floor((c.gy+40)/C);ty++)for(let tx=Math.floor((c.x+4)/C);tx<=Math.floor((c.x+28)/C);tx++)if(tx>=0&&tx<W&&ty>=0&&ty<H&&!road.has(tx+','+ty))keep.add(tx+','+ty)}
 buildBG()}
 let st,MP=null,SKC=null;
@@ -2681,7 +2682,7 @@ towerWall(sk,n);
 // everything and the tower itself, and the marks on top are drawn live in their usual order: the same layering as drawn directly.
 const TC={on:0,f:0,k:0,gen:0,c:null,x:null,n:0,cap:0,cols:8,ms:0,fresh:0},TCW=96,TCH=96,TCX=48,TCY=50,GB=g;
 let TCR=0; // 1 while a tower is being drawn into the shared canvas
-const tcLit=t=>t.sp!==undefined||tot(t)>=15,tcDirect=t=>T[t.k].trap||(t.pop||0)>0||t===st.sel||!!(st.hover&&st.hover.x===t.cx&&st.hover.y===t.cy);
+const tcLit=t=>t.sp!==undefined||tot(t)>=15,tcDirect=t=>T[t.k].trap||(t.pop||0)>0||t===st.sel||!!(st.hover&&st.hovT===t);
 // Once per frame, before the towers are drawn: redraw into the shared canvas the towers whose turn it is (all of them in one go,
 // so the browser hands the shared canvas over once instead of once per tower)
 function tcPrep(){if(!TC.on)return;const k=CS,N=st.tw.length,mx=Math.floor(12e6/(TCW*TCH*k*k)/TC.cols)*TC.cols; // at most ~12 million pixels
@@ -2939,7 +2940,7 @@ function drawTower0(t,part){
   // Upgrade lights: one coloured light on the rim per level in damage (red), speed (yellow), range (blue) and special (purple)
   if(n>0&&!T[k].trap){const U=[['d','255,90,90'],['s','255,210,80'],['r','90,180,255'],['z','200,120,255']];let i=0;for(const[u2,c]of U)for(let j=0;j<t.u[u2];j++,i++){const an=Math.PI*.62+i*.13;const lx=t.x+Math.cos(an)*19*sc,ly=ty+2+Math.sin(an)*19*sc;cir(lx,ly,1.6,'rgb('+c+')');if(n>=15)glow(lx,ly,4,c,.6)}}
   if(n>=18&&!T[k].trap)glow(t.x,ty,30*sc,'255,215,90',.18+.08*Math.sin(tm*3+t.x));
-  if(t.dmg>0&&(t===st.sel||(st.hover&&st.hover.x===t.cx&&st.hover.y===t.cy))){g.font='700 10px '+FONT;g.textAlign='center';g.textBaseline='top';const s=fmt(t.dmg),w=g.measureText(s).width+8;rr(t.x-w/2,ty+16*sc,w,11,5.5,'rgba(10,14,19,.75)');g.fillStyle=T[k].gen?'#f4c152':'#9fdcff';g.fillText(s,t.x,ty+16*sc+1)}
+  if(t.dmg>0&&(t===st.sel||(st.hover&&st.hovT===t))){g.font='700 10px '+FONT;g.textAlign='center';g.textBaseline='top';const s=fmt(t.dmg),w=g.measureText(s).width+8;rr(t.x-w/2,ty+16*sc,w,11,5.5,'rgba(10,14,19,.75)');g.fillStyle=T[k].gen?'#f4c152':'#9fdcff';g.fillText(s,t.x,ty+16*sc+1)}
   if(n>0){const bx=t.x+13,by=ty-13;g.beginPath();g.moveTo(bx,by-7.5);g.lineTo(bx+6.5,by-4);g.lineTo(bx+6,by+3);g.lineTo(bx,by+7);g.lineTo(bx-6,by+3);g.lineTo(bx-6.5,by-4);g.closePath();fo(lin(0,by-7.5,0,by+7,'#f4c152',.4,.35),'#7a5512',1.1);g.fillStyle='#3d2b00';g.font='700 10px '+FONT;g.textAlign='center';g.textBaseline='middle';g.fillText(n,bx,by+.5)}
 }
 // Enemy shapes, drawn around (0,0); a = heading, ph = walk-cycle phase
@@ -3366,14 +3367,20 @@ function draw(){
    g.strokeStyle='rgba('+th.portal+',.8)';g.lineWidth=2;g.beginPath();g.ellipse(4,py,9+Math.sin(tm*3)*1,23,0,0,7);g.stroke();
    if(st.run)for(let i=0;i<6;i++){const u=(tm*.8+i/6)%1,an=i*1.05+tm*2;cir(6+u*26,py+Math.sin(an)*20*(1-u*.5),1.4*(1-u)+.3,'rgba('+th.portal+','+(1-u)*.9+')')}g.restore()}
   for(const e of st.en)if(e.ab==='jam')cir(e.x,e.y,85,'rgba(190,120,255,.07)');
-  const h=st.pend||st.hover;
-  if(h&&!st.sel&&!st.aim&&!st.over&&T[st.type]&&canBuild(st.type,h.x,h.y)){
-    const ok=goldOf()>=bcost(st.type)&&mpCapOk(),hx=h.x*C+C/2,hy=h.y*C+C/2;rr(h.x*C+2,h.y*C+2,C-4,C-4,6,ok?'rgba(255,255,255,.22)':'rgba(255,70,80,.35)');
+  st.hovT=st.hover?twAtP(st.hover):null;
+  let h=st.pend||st.hover;
+  if(FREE.on&&h&&!st.pend&&!st.sel&&!st.aim&&!st.over&&T[st.type]&&!st.hovT){const q=freeSpot(st.type,h.x,h.y);
+    // Nowhere to stand here: a red ring where the base would go
+    if(!q){if(ptype==='mouse'){const R0=(T[st.type].trap?.4:TR)*C;g.beginPath();g.arc(h.x*C+C/2,h.y*C+C/2,R0,0,7);g.fillStyle='rgba(255,70,80,.22)';g.fill();g.strokeStyle='rgba(255,90,100,.9)';g.lineWidth=2;g.stroke()}h=null}else h=q}
+  if(h&&!st.sel&&!st.aim&&!st.over&&T[st.type]&&(st.pend||!st.hovT)&&canBuild(st.type,h.x,h.y)){
+    const ok=goldOf()>=bcost(st.type)&&mpCapOk(),hx=h.x*C+C/2,hy=h.y*C+C/2;
+    if(FREE.on){g.beginPath();g.arc(hx,hy,(T[st.type].trap?.4:TR)*C,0,7);g.fillStyle=ok?'rgba(90,230,120,.25)':'rgba(255,70,80,.3)';g.fill();g.strokeStyle=ok?'rgba(120,255,150,.95)':'rgba(255,110,120,.95)';g.lineWidth=2;g.stroke()}
+    else rr(h.x*C+2,h.y*C+2,C-4,C-4,6,ok?'rgba(255,255,255,.22)':'rgba(255,70,80,.35)');
     if(T[st.type].r){g.setLineDash([5,4]);g.beginPath();g.arc(hx,hy,T[st.type].r,0,7);g.fillStyle=ok?'rgba(120,170,255,.12)':'rgba(255,70,80,.1)';g.fill();g.strokeStyle=ok?'rgba(200,220,255,.9)':'rgba(255,140,150,.9)';g.lineWidth=1.5;g.stroke();g.setLineDash([])}
     // Translucent preview of the tower that would be built here
     paint(ghost,54,()=>drawTower({k:st.type,u:{d:0,s:0,r:0,z:0},x:27,y:29,ang:-Math.PI/2}));g.globalAlpha=ok?.6:.3;g.drawImage(ghost,hx-27,hy-29,54,54);g.globalAlpha=1;
     // Touch preview: say what the next tap does, in a size that stays readable on a small board
-    if(st.pend){const fs=Math.round(12/Math.min(1,cv.getBoundingClientRect().width/(W*C))),tx=ok?'Tap again to build':'Not enough gold',lx=Math.min(W*C-fs*4.5,Math.max(fs*4.5,hx)),ly=h.y>0?h.y*C-3:(h.y+1)*C+fs+3;
+    if(st.pend){const fs=Math.round(12/Math.min(1,cv.getBoundingClientRect().width/(W*C))),tx=ok?(FREE.on?'Tap to build · drag to move':'Tap again to build'):'Not enough gold',lx=Math.min(W*C-fs*4.5,Math.max(fs*4.5,hx)),ly=h.y>0?h.y*C-3:(h.y+1)*C+fs+3;
       g.font='700 '+fs+'px '+FONT;g.textAlign='center';g.textBaseline='bottom';g.lineWidth=3;g.strokeStyle='rgba(10,14,19,.85)';g.strokeText(tx,lx,ly);g.fillStyle=ok?'#fff':'#ff8a95';g.fillText(tx,lx,ly)}
   }
   if(st.aim==='met'&&st.mx!==undefined){const p=.5+Math.sin(tm*8)*.5;g.beginPath();g.arc(st.mx,st.my,80,0,7);g.fillStyle='rgba(255,120,40,.13)';g.fill();g.setLineDash([7,5]);g.strokeStyle='rgba(255,170,90,'+(.6+p*.4)+')';g.lineWidth=2;g.stroke();g.setLineDash([]);
@@ -3382,7 +3389,7 @@ function draw(){
   if(s){if(s.r){g.beginPath();g.arc(s.x,s.y,s.r,0,7);g.fillStyle=T[s.k].buff?'rgba(199,125,255,.14)':'rgba(76,141,255,.14)';g.fill();g.strokeStyle='rgba(170,200,255,.95)';g.lineWidth=1.5;g.stroke()}
     g.strokeStyle='rgba(255,255,255,.9)';g.lineWidth=2;g.beginPath();g.arc(s.x,s.y,20+Math.sin(tm*5),0,7);g.stroke()}
   // Hovering a tower shows how far it reaches
-  {const hv=!st.sel&&st.hover&&!st.aim?st.tw.find(t=>t.cx===st.hover.x&&t.cy===st.hover.y):null;
+  {const hv=!st.sel&&st.hover&&!st.aim?st.hovT:null;
    if(hv&&hv.r){g.beginPath();g.arc(hv.x,hv.y,hv.r*(hv.rm||1),0,7);g.fillStyle=T[hv.k].buff?'rgba(199,125,255,.07)':'rgba(76,141,255,.07)';g.fill();g.setLineDash([5,4]);g.strokeStyle='rgba(170,200,255,.55)';g.lineWidth=1.2;g.stroke();g.setLineDash([])}}
   // Traps lie on the path under everything; other towers and enemies are drawn back-to-front
   for(const t of st.tw)if(T[t.k].trap)drawTower(t);
@@ -3530,27 +3537,71 @@ function renderNext(){const w=st.wave+1,key=cur+'|'+dif+'|'+w+'|'+MAXW+'|'+RUN.e
   if(w>MAXW&&!RUN.en){el.innerHTML='<span class="nl">Final wave</span><span>Defeat every enemy to win!</span>';return}
   const comp=waveComp(w);el.innerHTML='<span class="nl">Wave '+w+'</span>'+comp.map(c=>'<span class="ni" title="'+c.E.n+' ×'+c.c+'"><canvas width="52" height="52"></canvas><b>'+c.c+'</b></span>').join('')+(st.nev&&EV[st.nev]?'<span class="evc" data-ev="'+st.nev+'" style="color:rgb('+EV[st.nev].c+');border-color:rgba('+EV[st.nev].c+',.45)" title="Next wave: '+EV[st.nev].n+'. '+EV[st.nev].d+'">'+evIcon(st.nev,13)+EV[st.nev].n+'</span>':'')+(w%5===0?'<span class="bt">BOSS</span>':'');
   [...el.querySelectorAll('canvas')].forEach((c,i)=>eIcon(c,comp[i].E,comp[i].z))}
-function cell(e){const r=cv.getBoundingClientRect();return{x:Math.floor((e.clientX-r.left)*W/r.width),y:Math.floor((e.clientY-r.top)*H/r.height)}}
+function cell(e){const r=cv.getBoundingClientRect(),fx=(e.clientX-r.left)*W/r.width,fy=(e.clientY-r.top)*H/r.height;return FREE.on?{x:Math.round((fx-.5)*100)/100,y:Math.round((fy-.5)*100)/100}:{x:Math.floor(fx),y:Math.floor(fy)}}
 // Touch screens have no hover, so building there takes two taps (see the click handler)
-let ptype='mouse';cv.addEventListener('pointerdown',e=>{ptype=e.pointerType||'mouse'});
+let ptype='mouse';cv.addEventListener('pointerdown',e=>{ptype=e.pointerType||'mouse';FREE.drag=0;FREE.dn=null;if(FREE.on&&ptype!=='mouse'&&st.pend){const p=cell(e);if(Math.hypot(p.x-st.pend.x,p.y-st.pend.y-.45)<1.1)FREE.dn={x:p.x,y:p.y,px:st.pend.x,py:st.pend.y}}});
+// Painted maps on touch screens: while a tower waits for the second tap, the board takes the finger (no page scroll) so it can be dragged
+function freeTouch(){cv.style.touchAction=FREE.on&&st.pend?'none':''}
+cv.addEventListener('pointerup',()=>{FREE.dn=null});cv.addEventListener('pointercancel',()=>{FREE.dn=null;FREE.drag=0});
 const coarse=()=>!!(window.matchMedia&&matchMedia('(pointer: coarse)').matches);
-cv.addEventListener('pointermove',e=>{st.hover=cell(e);const r=cv.getBoundingClientRect();st.mx=(e.clientX-r.left)*W*C/r.width;st.my=(e.clientY-r.top)*H*C/r.height});
+cv.addEventListener('pointermove',e=>{st.hover=cell(e);if(FREE.dn&&st.pend&&T[st.type]){const p=st.hover;if(FREE.drag||Math.hypot(p.x-FREE.dn.x,p.y-FREE.dn.y)>.15){FREE.drag=1;const q=freeSpot(st.type,p.x,p.y-.9);if(q)st.pend=q}}const r=cv.getBoundingClientRect();st.mx=(e.clientX-r.left)*W*C/r.width;st.my=(e.clientY-r.top)*H*C/r.height});
 cv.addEventListener('pointerleave',()=>{st.hover=null;st.mx=undefined});
 cv.addEventListener('contextmenu',e=>{if(st.aim){e.preventDefault();st.aim=null}});
 // Spike Traps are built on the path; every other tower goes on free ground
-function canBuild(k,x,y){if(x<0||y<0||x>=W||y>=H||st.tw.some(t=>t.cx===x&&t.cy===y))return false;const key=x+','+y;return T[k].trap?road.has(key):!road.has(key)&&!deco.has(key)&&!keep.has(key)}
+function canBuild(k,x,y){if(FREE.on)return freeOk(k,x,y);if(x<0||y<0||x>=W||y>=H||st.tw.some(t=>t.cx===x&&t.cy===y))return false;const key=x+','+y;return T[k].trap?road.has(key):!road.has(key)&&!deco.has(key)&&!keep.has(key)}
+// Free placement (painted maps): a tower stands anywhere on free ground. Its round base (radius TR tiles) must not touch another
+// tower's base, the road (distance to the path's centre line), the castle, the portal or a painted object (OBJC circles per map,
+// or PAINTOBJ tiles shrunk a little). Positions are tile units like before (cx,cy = tile index of the centre, now fractional).
+const FREE={on:false,rw:.5,M:null},TR=.48,TRO=.38,MW=W*8,MH=H*8,OBJS={};
+// Objects on a painted map as a mask of 1/8-tile cells (1 = no tower base may cover it). OBJS[map] lists shapes in tile units:
+// [x,y,r] circle, ['p',x1,y1,...] polygon, ['a',x1,y1,...] ground polygon (with any of these, all outside them is blocked, e.g. sky),
+// ['f',...] polygon made free again; rw = half the road width. Without OBJS the PAINTOBJ tiles (a little smaller) are used.
+function freeSet(key,custom){FREE.on=!custom&&!!MAPIMG[key];FREE.M=null;if(!FREE.on)return;const O=OBJS[key]||{};FREE.rw=O.rw||.5;
+  const c=document.createElement('canvas');c.width=MW;c.height=MH;const x=c.getContext('2d');x.setTransform(8,0,0,8,0,0);x.fillStyle='#000';
+  const P=a=>{x.beginPath();for(let i=1;i<a.length;i+=2)i>1?x.lineTo(a[i],a[i+1]):x.moveTo(a[i],a[i+1]);x.closePath()};
+  if(O.b){const al=O.b.filter(s=>s[0]==='a');if(al.length){x.fillRect(0,0,W,H);x.globalCompositeOperation='destination-out';al.forEach(s=>{P(s);x.fill()});x.globalCompositeOperation='source-over'}
+    O.b.forEach(s=>{if(typeof s[0]==='number'){x.beginPath();x.arc(s[0],s[1],s[2],0,7);x.fill()}else if(s[0]==='p'){P(s);x.fill()}});
+    x.globalCompositeOperation='destination-out';O.b.forEach(s=>{if(s[0]==='f'){P(s);x.fill()}});x.globalCompositeOperation='source-over'}
+  else deco.forEach(t=>{const[a,b]=t.split(',').map(Number);x.fillRect(a+.14,b+.14,.72,.72)});
+  keep.forEach(t=>{const[a,b]=t.split(',').map(Number);x.fillRect(a,b,1,1)});
+  {const k=castlePos();x.fillRect((k.x-4)/C,(k.gy-52)/C,40/C,98/C)}
+  const d=x.getImageData(0,0,MW,MH).data,M=new Uint8Array(MW*MH);for(let i=0;i<M.length;i++)M[i]=d[i*4+3]>127?1:0;FREE.M=M}
+// Does a circle (tile units) cover a blocked mask cell?
+function maskHit(cx,cy,r){const M=FREE.M;if(!M)return false;const x0=Math.max(0,Math.floor((cx-r)*8)),x1=Math.min(MW-1,Math.floor((cx+r)*8)),y0=Math.max(0,Math.floor((cy-r)*8)),y1=Math.min(MH-1,Math.floor((cy+r)*8)),r2=r*r*64;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(M[y*MW+x]){const dx=x+.5-cx*8,dy=y+.5-cy*8;if(dx*dx+dy*dy<r2)return true}return false}
+// Distance (tiles) from a tile-unit point to the road's centre line
+function roadDist(x,y){let best=1e9;const px=(x+.5)*C,py=(y+.5)*C;for(let i=0;i<wp.length-1;i++){const a=wp[i],b=wp[i+1],dx=b.x-a.x,dy=b.y-a.y,L=dx*dx+dy*dy;let u=L?((px-a.x)*dx+(py-a.y)*dy)/L:0;u=u<0?0:u>1?1:u;const ex=a.x+dx*u-px,ey=a.y+dy*u-py,d=ex*ex+ey*ey;if(d<best)best=d}return Math.sqrt(best)/C}
+function freeOk(k,x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return false;const cx=x+.5,cy=y+.5,trap=T[k]&&T[k].trap;
+  if(cx<.4||cy<.4||cx>W-.4||cy>H-.4)return false;
+  const rd=roadDist(x,y);
+  if(trap){if(rd>FREE.rw*.55)return false;
+    {const e=wp[0],ex=Math.max(0,Math.min(W*C,e.x))/C,ey=Math.max(0,Math.min(H*C,e.y))/C;if(Math.hypot(cx-ex,cy-ey)<.9)return false}
+    {const c=castlePos();if(cx>c.x/C-.4&&cx<(c.x+32)/C+.4&&cy>(c.gy-44)/C-.4&&cy<(c.gy+16)/C+.4)return false}
+    return !st.tw.some(t=>T[t.k].trap&&Math.hypot(t.cx-x,t.cy-y)<.8)}
+  if(rd<FREE.rw+.45)return false;
+  {const e=wp[0],ex=Math.max(0,Math.min(W*C,e.x))/C,ey=Math.max(0,Math.min(H*C,e.y))/C;if(Math.hypot(cx-ex,cy-ey)<1.2)return false}
+  if(maskHit(cx,cy,TRO))return false;
+  return !st.tw.some(t=>!T[t.k].trap&&Math.hypot(t.cx-x,t.cy-y)<TR*2)}
+// The nearest free spot to where the pointer is (within about a third of a tile), so a tower slides up to the road or a neighbour
+function freeSpot(k,x,y){if(freeOk(k,x,y))return{x,y};let b=null,bd=1e9;for(let r=.04;r<=.36;r+=.04){const n=Math.max(8,Math.round(r*60));for(let i=0;i<n;i++){const a=i/n*6.2832,qx=x+Math.cos(a)*r,qy=y+Math.sin(a)*r;if(freeOk(k,qx,qy)){const d=r;if(d<bd){bd=d;b={x:Math.round(qx*100)/100,y:Math.round(qy*100)/100}}}}if(b)return b}return null}
+// The tower under a point (tile units), the nearest one within reach of a tap
+function twAtP(p){if(!p)return null;let b=null,bd=FREE.on?TR*1.15:.5;for(const t of st.tw){const d=Math.hypot(t.cx-p.x,t.cy-p.y);if(d<=bd+1e-6){bd=d;b=t}}return b}
 cv.addEventListener('click',e=>{
   if(st.over||paused)return;
   if(MP&&e.shiftKey){const r0=cv.getBoundingClientRect();mpPing((e.clientX-r0.left)*W*C/r0.width,(e.clientY-r0.top)*H*C/r0.height);return}
   if(st.aim==='met'){const r=cv.getBoundingClientRect();dropMeteor((e.clientX-r.left)*W*C/r.width,(e.clientY-r.top)*H*C/r.height);return}
-  const p=cell(e);st.hover=p;
-  const t=st.tw.find(t=>t.cx===p.x&&t.cy===p.y),pend=st.pend;st.pend=null;
+  if(FREE.drag){FREE.drag=0;return}
+  let p=cell(e);st.hover=p;
+  const pend=st.pend,onPend=pend&&(FREE.on?Math.hypot(pend.x-p.x,pend.y-p.y)<.6:pend.x===p.x&&pend.y===p.y);
+  const t=onPend?null:twAtP(p);st.pend=null;freeTouch();
   if(t){st.sel=st.sel===t?null:t;return}
   // With a tower's window open, a click on empty ground only closes it
   if(st.sel){st.sel=null;return}
-  if(!T[st.type]||!canBuild(st.type,p.x,p.y))return;
-  // Touch: the first tap shows the tower and its range, a second tap on the same tile builds it
-  if(ptype!=='mouse'&&!(pend&&pend.x===p.x&&pend.y===p.y)){st.pend=p;return}
+  if(!T[st.type])return;
+  if(FREE.on){if(onPend)p={x:pend.x,y:pend.y};else{const q=freeSpot(st.type,p.x,p.y);if(!q)return;p=q}}
+  if(!canBuild(st.type,p.x,p.y))return;
+  // Touch: the first tap shows the tower and its range, a second tap on it builds it (on painted maps it can be dragged first)
+  if(ptype!=='mouse'&&!onPend){st.pend=p;freeTouch();return}
   const lim=()=>toast('Tower limit reached','Each player can build '+MP.set.cap+' towers. Sell one to build another.',null,'#ff5a6a');
   if(MP&&!mpCapOk()){lim();return}
   if(MP&&!MP.host){const b=T[st.type];if(b&&goldOf()>=bcost(st.type))mpSend({c:'build',k:st.type,cx:p.x,cy:p.y});return}
@@ -3625,7 +3676,7 @@ function goalDraw(){if(!inGame||st.over||st.wave>0||st.run||!$('mm').hidden)retu
   rr(x-w/2,y-15,w,30,15,'rgba(14,19,26,.88)');g.textAlign='center';g.textBaseline='middle';g.fillStyle='#f4c152';g.fillText(tx,x,y+1);g.restore()}
 function tutDraw(){if(save.tips||MP||!inGame||st.over||!$('mm').hidden)return;const s=TUT[st.tut];if(!s||!s.at)return;const p=s.at();if(!p)return;
   const b=Math.abs(Math.sin(tm*4)),a=.55+.45*b;g.save();g.shadowColor='rgba(244,193,82,.9)';g.shadowBlur=16;g.lineWidth=3;g.strokeStyle='rgba(244,193,82,'+a+')';
-  if(p.tile){g.fillStyle='rgba(244,193,82,'+(.12+.12*b)+')';g.fillRect(p.x-C/2+2,p.y-C/2+2,C-4,C-4);g.strokeRect(p.x-C/2+2,p.y-C/2+2,C-4,C-4)}
+  if(p.tile&&!FREE.on){g.fillStyle='rgba(244,193,82,'+(.12+.12*b)+')';g.fillRect(p.x-C/2+2,p.y-C/2+2,C-4,C-4);g.strokeRect(p.x-C/2+2,p.y-C/2+2,C-4,C-4)}
   else{g.beginPath();g.arc(p.x,p.y,24+b*3,0,7);g.stroke()}
   const ay=p.y-C/2-8-b*8;g.fillStyle='#f4c152';g.beginPath();g.moveTo(p.x,ay);g.lineTo(p.x-11,ay-13);g.lineTo(p.x-4,ay-13);g.lineTo(p.x-4,ay-24);g.lineTo(p.x+4,ay-24);g.lineTo(p.x+4,ay-13);g.lineTo(p.x+11,ay-13);g.closePath();g.fill();
   g.shadowBlur=0;g.font='700 12px '+FONT;const tw=g.measureText(p.l).width+18,lx=Math.max(tw/2+4,Math.min(W*C-tw/2-4,p.x)),ly=ay-38;
@@ -4404,7 +4455,7 @@ function hostMsg(from,d){
   if(!d||typeof d.c!=='string')return;
   if(d.c==='info'){NET.info[from]=d.info||{};return}
   if(!MP||!inGame||st.over||!st.P[from])return;
-  if(d.c==='build'){if(typeof d.k==='string'&&Number.isInteger(d.cx)&&Number.isInteger(d.cy))buildAs(from,d.k,d.cx,d.cy)}
+  if(d.c==='build'){if(typeof d.k==='string'&&(FREE.on?Number.isFinite(d.cx)&&Number.isFinite(d.cy):Number.isInteger(d.cx)&&Number.isInteger(d.cy)))buildAs(from,d.k,Math.round(d.cx*100)/100,Math.round(d.cy*100)/100)}
   else if(d.c==='up'){const t=twById(d.id);if(t&&typeof d.s==='string'&&ownP(STATS,d.s))upAs(from,t,d.s)}
   else if(d.c==='sell'){const t=twById(d.id);if(t)sellAs(from,t)}
   else if(d.c==='spec'){const t=twById(d.id);if(t&&(d.v===0||d.v===1))specAs(from,t,d.v)}
