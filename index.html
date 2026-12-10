@@ -1496,7 +1496,7 @@ for(let i=0;i<route.length-1;i++){const[a,b]=route[i],[c,d]=route[i+1],sx=Math.s
 if(PP){road.clear();PP.b.split(';').forEach(t=>road.add(t))}
 freeSet(m+','+l,!!L0);
 // the map's pixels for filling are read ahead, when the browser is idle, so the first build on an object does not stall a frame
-if(FREE.ob.length){const k=m+','+l,f=()=>{if(cur+','+lay===k&&typeof bg!=='undefined')try{fillPix()}catch(e){}};(window.requestIdleCallback||(c=>setTimeout(c,300)))(f,{timeout:2500})}
+if(FREE.on){const k=m+','+l,f=()=>{if(cur+','+lay!==k)return;try{rdfRange(0,0)}catch(e){}if(FREE.ob.length&&typeof bg!=='undefined')try{fillPix()}catch(e){}};(window.requestIdleCallback||(c=>setTimeout(c,300)))(f,{timeout:2500})}
 {const c=castlePos();keep.clear();for(let ty=Math.floor((c.gy-40)/C);ty<=Math.floor((c.gy+40)/C);ty++)for(let tx=Math.floor((c.x+4)/C);tx<=Math.floor((c.x+28)/C);tx++)if(tx>=0&&tx<W&&ty>=0&&ty<H&&!road.has(tx+','+ty))keep.add(tx+','+ty)}
 buildBG()}
 let st,MP=null,SKC=null;
@@ -3407,6 +3407,7 @@ function ambient(){
   }
 }
 function draw(){
+  if(FREE.dp){const p=FREE.dp;FREE.dp=null;if(st.pend&&T[st.type]){const q=freeSpot(st.type,p.x,p.y-.9);if(q)st.pend=q}}
   const th=TH[MAPS[cur].th];
   g.clearRect(0,0,W*C,H*C);g.save();if(st.shake>0)g.translate((Math.random()-.5)*st.shake*2,(Math.random()-.5)*st.shake*2);g.drawImage(bg,0,0,W*C,H*C);
   if(FREE.on&&FREE.ob.length){for(const t of st.tw)if(!t._fc){t._fc=1;if(fillFor(t,t._fa?0:1)&&t._fa&&MP&&!MP.host)t.arr=1}for(const f of st.fill)drawFill(f)}
@@ -3604,7 +3605,7 @@ let ptype='mouse';cv.addEventListener('pointerdown',e=>{CVR=null;ptype=e.pointer
 function freeTouch(){cv.style.touchAction=FREE.on&&st.pend?'none':''}
 cv.addEventListener('pointerup',()=>{FREE.dn=null});cv.addEventListener('pointercancel',()=>{FREE.dn=null;FREE.drag=0});
 const coarse=()=>!!(window.matchMedia&&matchMedia('(pointer: coarse)').matches);
-cv.addEventListener('pointermove',e=>{st.hover=cell(e);if(FREE.dn&&st.pend&&T[st.type]){const p=st.hover;if(FREE.drag||Math.hypot(p.x-FREE.dn.x,p.y-FREE.dn.y)>.15){FREE.drag=1;const q=freeSpot(st.type,p.x,p.y-.9);if(q)st.pend=q}}const r=cvRect();st.mx=(e.clientX-r.left)*W*C/r.width;st.my=(e.clientY-r.top)*H*C/r.height});
+cv.addEventListener('pointermove',e=>{st.hover=cell(e);if(FREE.dn&&st.pend&&T[st.type]){const p=st.hover;if(FREE.drag||Math.hypot(p.x-FREE.dn.x,p.y-FREE.dn.y)>.15){FREE.drag=1;FREE.dp=p}}const r=cvRect();st.mx=(e.clientX-r.left)*W*C/r.width;st.my=(e.clientY-r.top)*H*C/r.height});
 cv.addEventListener('pointerleave',()=>{st.hover=null;st.mx=undefined});
 cv.addEventListener('contextmenu',e=>{if(st.aim){e.preventDefault();st.aim=null}});
 // Spike Traps are built on the path; every other tower goes on free ground
@@ -3634,22 +3635,29 @@ function freeSet(key,custom){FREE.on=!custom&&!!MAPIMG[key];FREE.M=null;FREE.O=n
 function maskHit(cx,cy,r,M=FREE.M){if(!M)return false;const x0=Math.max(0,Math.floor((cx-r)*8)),x1=Math.min(MW-1,Math.floor((cx+r)*8)),y0=Math.max(0,Math.floor((cy-r)*8)),y1=Math.min(MH-1,Math.floor((cy+r)*8)),r2=r*r*64;
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(M[y*MW+x]){const dx=x+.5-cx*8,dy=y+.5-cy*8;if(dx*dx+dy*dy<r2)return true}return false}
 // Distance (tiles) from a tile-unit point to the road's centre line
+// Road distance field: exact distance at the centre of every 1/8-tile cell, built once per map. A point is at most e from its
+// cell centre, so the field gives a safe range [d-e, d+e]; the exact polyline distance is only needed when the range straddles a limit.
+let RDF=null,RDFk='';
+function rdfRange(x,y){const k=cur+','+lay+'|'+wp.length+'|'+(wp[1]?wp[1].x+','+wp[1].y:'');if(RDFk!==k){RDFk=k;RDF=new Float32Array(MW*MH);for(let j=0;j<MH;j++)for(let i=0;i<MW;i++)RDF[j*MW+i]=roadDist((i+.5)/8-.5,(j+.5)/8-.5)}
+  const bx=x+.5,by=y+.5,i=Math.max(0,Math.min(MW-1,Math.floor(bx*8))),j=Math.max(0,Math.min(MH-1,Math.floor(by*8))),e=Math.hypot(bx-(i+.5)/8,by-(j+.5)/8)+1e-4,d=RDF[j*MW+i];return[d-e,d+e]}
 function roadNear(x,y){let best=1e9,qx=0,qy=0;const px=(x+.5)*C,py=(y+.5)*C;for(let i=0;i<wp.length-1;i++){const a=wp[i],b=wp[i+1],dx=b.x-a.x,dy=b.y-a.y,L=dx*dx+dy*dy;let u=L?((px-a.x)*dx+(py-a.y)*dy)/L:0;u=u<0?0:u>1?1:u;const ex=a.x+dx*u-px,ey=a.y+dy*u-py,d=ex*ex+ey*ey;if(d<best){best=d;qx=a.x+dx*u;qy=a.y+dy*u}}return{d:Math.sqrt(best)/C,x:qx/C-.5,y:qy/C-.5}}
 function roadDist(x,y){let best=1e9;const px=(x+.5)*C,py=(y+.5)*C;for(let i=0;i<wp.length-1;i++){const a=wp[i],b=wp[i+1],dx=b.x-a.x,dy=b.y-a.y,L=dx*dx+dy*dy;let u=L?((px-a.x)*dx+(py-a.y)*dy)/L:0;u=u<0?0:u>1?1:u;const ex=a.x+dx*u-px,ey=a.y+dy*u-py,d=ex*ex+ey*ey;if(d<best)best=d}return Math.sqrt(best)/C}
 function freeOk(k,x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return false;const cx=x+.5,cy=y+.5,trap=T[k]&&T[k].trap;
   if(cx<.4||cy<.4||cx>W-.4||cy>H-.4)return false;
-  const rd=roadDist(x,y);
-  if(trap){if(rd>FREE.rw*.55)return false;
+  const rr=rdfRange(x,y);
+  if(trap){if(rr[0]>FREE.rw*.55||(rr[1]>FREE.rw*.55&&roadDist(x,y)>FREE.rw*.55))return false;
     {const e=wp[0],ex=Math.max(0,Math.min(W*C,e.x))/C,ey=Math.max(0,Math.min(H*C,e.y))/C;if(Math.hypot(cx-ex,cy-ey)<.9)return false}
     {const c=castlePos();if(cx>c.x/C-.4&&cx<(c.x+32)/C+.4&&cy>(c.gy-44)/C-.4&&cy<(c.gy+16)/C+.4)return false}
     return !st.tw.some(t=>T[t.k].trap&&Math.hypot(t.cx-x,t.cy-y)<.8)}
-  if(rd<FREE.rw+.42)return false;
+  if(rr[1]<FREE.rw+.42||(rr[0]<FREE.rw+.42&&roadDist(x,y)<FREE.rw+.42))return false;
   {const e=wp[0],ex=Math.max(0,Math.min(W*C,e.x))/C,ey=Math.max(0,Math.min(H*C,e.y))/C;if(Math.hypot(cx-ex,cy-ey)<1.2)return false}
   if(maskHit(cx,cy,TRO))return false;
   return !st.tw.some(t=>!T[t.k].trap&&Math.hypot(t.cx-x,t.cy-y)<TR*2)}
 // The nearest free spot to where the pointer is (within about a third of a tile), so a tower slides up to the road or a neighbour
 function freeSpot(k,x,y){const R=ptype==='mouse'?.36:.6;let id=0;for(const t of st.tw)id+=t._id;const key=k+'|'+x+'|'+y+'|'+st.tw.length+'|'+id+'|'+cur+','+lay+'|'+R;if(FREE.sk===key)return FREE.sv;FREE.sk=key;return FREE.sv=freeSpot0(k,x,y,R)}
 function freeSpot0(k,x,y,R=.36){if(freeOk(k,x,y))return{x,y};const r2=v=>Math.round(v*100)/100;
+  // deep inside the road: nothing within reach can be free
+  if(!(T[k]&&T[k].trap)&&rdfRange(x,y)[1]+R+.02<FREE.rw+.42)return null;
   // Slide: push the base straight out of the road band and away from towers it overlaps, so it glides along edges as the pointer moves
   if(!(T[k]&&T[k].trap)){let px=x,py=y;for(let it=0;it<8;it++){let mv=0;const q=roadNear(px,py),need=FREE.rw+.425;
       if(q.d<need&&q.d>1e-4){px=q.x+(px-q.x)/q.d*need;py=q.y+(py-q.y)/q.d*need;mv=1}
@@ -4944,8 +4952,14 @@ function qualGuard(ts,ms){const dt=ts-QG.last;QG.last=ts;
 // Screens faster than about 105 Hz (120 or 144 Hz laptops and phones) get a new picture on every other refresh: an even
 // 60 or 72 frames a second instead of a rate that keeps falling between 120 and 60, which shows as stutter, and the game
 // does half the work (cooler, quieter, longer battery). Everything moves by elapsed time, so play is the same at any rate.
-let lastF=-1e9;
-function loop(ts){if(ts>=lastF&&ts-lastF<9.5){requestAnimationFrame(loop);return}lastF=ts;
+let lastF=-1e9,rafP=0,rafN=0,rafMed=16.7,rafS=0;const rafI=[];
+// Fast screens (120/144 Hz, e.g. a Mac whose display speeds up while the mouse moves) draw every other frame. The screen's frame
+// time is the median of recent frame gaps; every other frame is drawn by count, not by a fixed 9.5 ms gap, so a slightly late
+// frame no longer gets drawn early and the next one skipped (that gave uneven 9.7/15 ms steps = stutter). A really missed
+// frame (gap of 1.75 screen frames or more) is drawn at once.
+function loop(ts){const d=ts-rafP;rafP=ts;if(d>0&&d<100){rafI.push(d);if(rafI.length>15)rafI.shift()}
+  rafS++;if((++rafN%8===0||rafN<20)&&rafI.length>=5){const q=rafI.slice().sort((a,b)=>a-b);rafMed=q[q.length>>1]}
+  if(rafMed<9.5&&ts>=lastF&&rafS<2&&ts-lastF<rafMed*1.75){requestAnimationFrame(loop);return}lastF=ts;rafS=0;
   const t0=performance.now();TC.ms=0;simStep(ts);{const t1=performance.now();draw();silGuard(performance.now()-t1-TC.ms)}ui();
   // In battle the sky is redrawn over three frames (see skyDraw); in the menus every frame
   skyN++;if(inGame&&$('mm').hidden)skyDraw(ts/1000,skyN%3);else skyDraw(ts/1000);
