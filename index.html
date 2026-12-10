@@ -1136,6 +1136,8 @@ const DESC={sip:'Cheap and rapid fire. Great early on.',del:'Heavy cannonballs t
   poi:'Toxic globs that poison a small group over time.',las:'A beam that heats up the longer it stays on one target.',mor:'Long-range artillery shells with a big blast.',rail:'Pierces through every enemy in a straight line.',mis:'Fires a salvo of homing missiles at several targets.',bea:'Boosts the damage of nearby towers. Ward upgrade protects them from freeze and stun.',vor:'Damages and pulls nearby enemies back along the path.',sto:'Calls lightning on random enemies and stuns them briefly.',
   bal:'Fires heavy bolts that pierce through several enemies.',boo:'Throws a boomerang that hits everything on the way out and back.',blu:'Short-range cone blast that knocks enemies back.',spk:'Built on the path. Shreds ground enemies that walk over it.',tar:'Lobs tar that leaves slowing, burning puddles on the path.',
   gat:'Spins up to a blistering fire rate the longer it shoots.',thr:'Roots nearby ground enemies in place with thorny vines.',flk:'Triple damage against flying enemies, half against ground ones.',bnk:'Pays interest on your gold after every wave.',drn:'Launches drones that patrol a wide area and shoot.'};
+// Towers that hang from a balloon: they may float over painted objects (rocks, craters, trees), never over the road or the castle
+const BAL=new Set(['sip']);
 const KEYS=Object.keys(T),HOT='1234567890QWERTYUIOASDGHJ';
 const SKL=[
   // o/i/e = outer ring, inner platform, side colours of the base; m = turret metal (null keeps the tower's own colours)
@@ -1880,6 +1882,7 @@ function update(dt){
     if(t.frz>0)t.frz-=dt;if(t.stn>0)t.stn-=dt;
     if(T[t.k].drone)t.da=(t.da||0)+dt*1.6;
     if(t.frz>0||t.stn>0){t.bt=null;continue}
+    if(t.arr>0){t.arr-=dt;if(t.arr<=0){t.arr=0;t.pop=.6;st.fx.push({x:t.x,y:t.y,r:22,a:.8,c:'255,255,255'});burst(t.x,t.y+6,'#e8dcc0',8);sfx('up')}continue}
     t.cd-=dt*(t.jm?.5:1)*(st.ovc>0?2:1)*(1+(t.hs||0))*(evx('heat')?.92:evx('snow')?.95:1);t.fl=Math.max(0,(t.fl||0)-dt*6);
     const b=T[t.k],dm=t.d*(1+(t.buff||0));
     if(b.buff||b.bank)continue;
@@ -1903,7 +1906,7 @@ function update(dt){
       if(b.cone){const an=Math.atan2(e.y-t.y,e.x-t.x),R=rng(t);for(const x of st.en){if(!canHit(x))continue;const d2=Math.hypot(x.x-t.x,x.y-t.y);if(d2>R)continue;let da=Math.atan2(x.y-t.y,x.x-t.x)-an;da=Math.atan2(Math.sin(da),Math.cos(da));if(Math.abs(da)<=t.cone){hurt(x,dm,t);if(ccHold(x)&&x.k!=='tank')knock(x,10*(t.kbm||1))}}
         st.fx.push({x:t.x,y:t.y,an,w:t.cone,r:R,a:.9,cone:1});for(let i=0;i<8;i++){const a2=an+(Math.random()-.5)*t.cone*2,sp=200+Math.random()*120;st.pt.push({x:t.x+Math.cos(an)*16,y:t.y+Math.sin(an)*16,vx:Math.cos(a2)*sp,vy:Math.sin(a2)*sp,l:.35,c:'#ffd27a',spark:1})}shake(.6);continue}
       if(b.tar){st.bl.push({x:t.x,y:t.y,t:e,d:dm,o:t,k:'tar',lob:1,sd:Math.hypot(e.x-t.x,e.y-t.y),tz:{r:30*(1+.1*t.u.z),dur:t.tdur,sl:t.tsl,dps:dm}});continue}
-      const sh=(x,f)=>st.bl.push({x:t.x,y:t.y,t:x,d:dm*f,o:t,k:t.k,spl:t.spl,slow:b.slow,sf:t.sf,sdur:t.sdur,cw:t.cw,psn:b.psn,pdur:t.pdur,prad:t.prad,lob:b.lob,aa:b.aa?t.aaM:0,aag:t.aaG,sd:Math.hypot(x.x-t.x,x.y-t.y),col:b.col,tz:t.nap?{r:34,dur:3,sl:0,dps:dm*.6,fire:1}:undefined});
+      const sh=(x,f)=>st.bl.push({x:t.x,y:BAL.has(t.k)?t.y-14:t.y,t:x,d:dm*f,o:t,k:t.k,spl:t.spl,slow:b.slow,sf:t.sf,sdur:t.sdur,cw:t.cw,psn:b.psn,pdur:t.pdur,prad:t.prad,lob:b.lob,aa:b.aa?t.aaM:0,aag:t.aaG,sd:Math.hypot(x.x-t.x,x.y-t.y),col:b.col,tz:t.nap?{r:34,dur:3,sl:0,dps:dm*.6,fire:1}:undefined});
       sh(e,1);if(t.ms){const o=inRange(t).filter(x=>x!==e).sort((p,q)=>prio(q)-prio(p));for(let j=0;j<t.ms&&j<o.length;j++)sh(o[j],.5)}}}
   }
   for(const b of st.bl){
@@ -2681,7 +2684,7 @@ towerWall(sk,n);
 // everything and the tower itself, and the marks on top are drawn live in their usual order: the same layering as drawn directly.
 const TC={on:0,f:0,k:0,gen:0,c:null,x:null,n:0,cap:0,cols:8,ms:0,fresh:0},TCW=96,TCH=96,TCX=48,TCY=50,GB=g;
 let TCR=0; // 1 while a tower is being drawn into the shared canvas
-const tcLit=t=>t.sp!==undefined||tot(t)>=15,tcDirect=t=>T[t.k].trap||(t.pop||0)>0||t===st.sel||!!(st.hover&&st.hover.x===t.cx&&st.hover.y===t.cy);
+const tcLit=t=>t.sp!==undefined||tot(t)>=15,tcDirect=t=>T[t.k].trap||(BAL.has(t.k)&&t.cx!==undefined)||(t.pop||0)>0||t===st.sel||!!(st.hover&&st.hover.x===t.cx&&st.hover.y===t.cy);
 // Once per frame, before the towers are drawn: redraw into the shared canvas the towers whose turn it is (all of them in one go,
 // so the browser hands the shared canvas over once instead of once per tower)
 function tcPrep(){if(!TC.on)return;const k=CS,N=st.tw.length,mx=Math.floor(12e6/(TCW*TCH*k*k)/TC.cols)*TC.cols; // at most ~12 million pixels
@@ -2703,12 +2706,13 @@ function drawTower(t){
     if(tcLit(t))drawTower0(t,2);return}}
   silDraw(()=>drawTower0(t))}
 // part: everything (0), the tower without the marks on top (1), only the marks on top (2), see tcPrep
-function drawTower0(t,part){
+function drawTower0(t,part){if(BAL.has(t.k)&&t.cx!==undefined&&!t._bd)return balloonTower(t,part);
   const pp=t.pop||0,n=tot(t),sc=(t.cx!==undefined?.86*(1+Math.min(.1,n*.01)):1+Math.min(.25,n*.02))*(1+pp*.35*Math.sin(pp*Math.PI*3)),k=t.k,fl=t.fl||0,sk=SK[t.skin||save.eq[k]]||SK.classic,MT=c=>sk.m||c;
   if(part!==2){g.save();g.translate(t.x,t.y);g.scale(sc,sc);
   const sg=sk.tw===k?SIGD[k]:null;
   // Base: stone plinth, coloured trim ring and inner platform (all recoloured by the skin). Traps lie flat on the path instead.
-  if(!T[k].trap){
+  if(t._bd)wickerBasket(sk);
+  else if(!T[k].trap){
   ell(7,13.5,21,9,'rgba(0,0,0,.17)');ell(3,12,18.5,8.5,'rgba(0,0,0,.3)');
   g.translate(0,-TWL);
   // Plain skins have a base that never moves: it is drawn once (with its outline) per tower kind, skin and upgrade stage and stamped
@@ -2942,6 +2946,45 @@ function drawTower0(t,part){
   if(t.dmg>0&&(t===st.sel||(st.hover&&st.hover.x===t.cx&&st.hover.y===t.cy))){g.font='700 10px '+FONT;g.textAlign='center';g.textBaseline='top';const s=fmt(t.dmg),w=g.measureText(s).width+8;rr(t.x-w/2,ty+16*sc,w,11,5.5,'rgba(10,14,19,.75)');g.fillStyle=T[k].gen?'#f4c152':'#9fdcff';g.fillText(s,t.x,ty+16*sc+1)}
   if(n>0){const bx=t.x+13,by=ty-13;g.beginPath();g.moveTo(bx,by-7.5);g.lineTo(bx+6.5,by-4);g.lineTo(bx+6,by+3);g.lineTo(bx,by+7);g.lineTo(bx-6,by+3);g.lineTo(bx-6.5,by-4);g.closePath();fo(lin(0,by-7.5,0,by+7,'#f4c152',.4,.35),'#7a5512',1.1);g.fillStyle='#3d2b00';g.font='700 10px '+FONT;g.textAlign='center';g.textBaseline='middle';g.fillText(n,bx,by+.5)}
 }
+// A tower in a wicker basket under a striped hot-air balloon. It bobs above its tile with its shadow on the ground,
+// and when just built (t.arr 1 -> 0 over one second) it sinks down from above the screen and settles with a little bounce.
+function balloonTower(t,part){
+  const a=t.arr||0,e=a*a*(3-2*a),ph=t.ph||0,bob=Math.sin(tm*1.7+ph)*2.2,sway=Math.sin(tm*1.1+ph)*.05,lift=14+bob+e*150,y0=t.y,sc=.86*(1+Math.min(.1,tot(t)*.01));
+  if(part!==2){
+    // Shadow: smaller and fainter the higher the balloon is
+    const sh=Math.max(.25,1-e*.9);ell(t.x+2,t.y+8,12*sh,5*sh,'rgba(0,0,0,'+(.16*sh)+')');ell(t.x+2,t.y+8,8*sh,3.2*sh,'rgba(0,0,0,'+(.2*sh)+')');
+    g.save();g.translate(t.x,t.y-lift);g.rotate(sway);g.scale(sc,sc);balloonTop(t);g.restore()}
+  t._bd=1;t.y=y0-lift;
+  try{if(part!==2){g.save();g.translate(t.x,t.y);g.rotate(sway);g.translate(-t.x,-t.y)}
+    drawTower0(t,part);if(part!==2)g.restore()}
+  finally{t._bd=0;t.y=y0}}
+// The envelope with its ropes, drawn around the basket at (0,0)
+function balloonTop(t){
+  const cy=-34,rx=14.5,ry=16.5,cols=['#d63a3a','#f4ecd8'];
+  // ropes from the basket rim up to the skirt
+  g.strokeStyle='#5a3d22';g.lineWidth=.8;g.beginPath();for(const s of[-1,1]){g.moveTo(s*9.5,-3);g.lineTo(s*6,cy+ry-3);g.moveTo(s*4,-8);g.lineTo(s*2.5,cy+ry-2)}g.stroke();
+  // skirt
+  g.beginPath();g.moveTo(-6.5,cy+ry-4);g.lineTo(6.5,cy+ry-4);g.lineTo(4.5,cy+ry+1);g.lineTo(-4.5,cy+ry+1);g.closePath();fo('#8a5a2b','#4a2e14',.6);
+  // envelope: an egg shape split into vertical gores of alternating colour
+  const egg=()=>{g.beginPath();g.moveTo(0,cy-ry);g.bezierCurveTo(rx*1.35,cy-ry,rx*1.15,cy+ry*.55,rx*.42,cy+ry-3);g.lineTo(-rx*.42,cy+ry-3);g.bezierCurveTo(-rx*1.15,cy+ry*.55,-rx*1.35,cy-ry,0,cy-ry);g.closePath()};
+  egg();g.fillStyle=cols[0];g.fill();
+  g.save();egg();g.clip();
+  for(let i=-3;i<=3;i++){if(i%2===0)continue;const x0=i*rx/3.6;g.beginPath();g.moveTo(0,cy-ry-2);g.quadraticCurveTo(x0*1.9,cy,x0*.55,cy+ry);g.lineTo((x0+rx/3.6)*.55,cy+ry);g.quadraticCurveTo((x0+rx/3.6)*1.9,cy,0,cy-ry-2);g.closePath();g.fillStyle=cols[1];g.fill()}
+  // light from the upper left, shade on the lower right
+  const gr=g.createRadialGradient(-rx*.45,cy-ry*.45,1,0,cy,ry*1.3);gr.addColorStop(0,'rgba(255,255,255,.45)');gr.addColorStop(.45,'rgba(255,255,255,0)');gr.addColorStop(1,'rgba(40,0,0,.45)');g.fillStyle=gr;g.fillRect(-rx*1.5,cy-ry-2,rx*3,ry*2+4);
+  // a gold band round the middle
+  g.strokeStyle='#f4c152';g.lineWidth=1.6;g.beginPath();g.ellipse(0,cy+2,rx*1.07,3.2,0,.05,Math.PI-.05);g.stroke();
+  g.restore();egg();g.strokeStyle='#6e1a1a';g.lineWidth=.9;g.stroke();
+  // flame glow under the skirt flickers when the archer shoots
+  const fl=t.fl||0;cir(0,cy+ry,1.6+fl*1.4+Math.sin(tm*14)*.3,'rgba(255,190,70,'+(.55+fl*.4)+')')}
+// Round wicker basket in place of the stone plinth
+function wickerBasket(sk){
+  const w='#b07a3e';
+  g.beginPath();g.moveTo(-12.5,0);g.lineTo(-11,8);g.quadraticCurveTo(0,11.5,11,8);g.lineTo(12.5,0);g.closePath();fo(lin(-12,0,12,0,shade(w,-.15),.25,.45),'#4a2e14',.8);
+  g.strokeStyle='rgba(70,40,15,.55)';g.lineWidth=.6;g.beginPath();for(let x=-10;x<=10;x+=3.4){g.moveTo(x,1);g.lineTo(x*.92,9.5)}g.moveTo(-11.6,4.3);g.quadraticCurveTo(0,7.5,11.6,4.3);g.stroke();
+  g.beginPath();g.arc(0,0,12.5,0,7);fo(sph(0,0,12.5,w,.3,.35),'#4a2e14',.8);
+  g.strokeStyle='rgba(70,40,15,.5)';g.lineWidth=.55;g.beginPath();for(let r=4;r<12;r+=2.6){g.moveTo(r,0);g.arc(0,0,r,0,7)}g.stroke();
+  g.beginPath();g.arc(0,0,12.5,0,7);g.strokeStyle='#7a4d22';g.lineWidth=2;g.stroke();g.strokeStyle=sk.o||'#c0392b';g.lineWidth=.9;g.beginPath();g.arc(0,0,11.2,0,7);g.stroke()}
 // Enemy shapes, drawn around (0,0); a = heading, ph = walk-cycle phase
 function eyes(z,a,ox,oy,r,o){const pc=(o&&o.pc)||'#1a1420';for(const s of[-1,1]){const x=s*z*ox,y=z*oy,R=z*r;
   g.beginPath();g.arc(x,y,R,0,7);fo('#fff','rgba(25,18,35,.6)',Math.max(.5,R*.2));
@@ -3538,7 +3581,7 @@ cv.addEventListener('pointermove',e=>{st.hover=cell(e);const r=cv.getBoundingCli
 cv.addEventListener('pointerleave',()=>{st.hover=null;st.mx=undefined});
 cv.addEventListener('contextmenu',e=>{if(st.aim){e.preventDefault();st.aim=null}});
 // Spike Traps are built on the path; every other tower goes on free ground
-function canBuild(k,x,y){if(x<0||y<0||x>=W||y>=H||st.tw.some(t=>t.cx===x&&t.cy===y))return false;const key=x+','+y;return T[k].trap?road.has(key):!road.has(key)&&!deco.has(key)&&!keep.has(key)}
+function canBuild(k,x,y){if(x<0||y<0||x>=W||y>=H||st.tw.some(t=>t.cx===x&&t.cy===y))return false;const key=x+','+y;return T[k].trap?road.has(key):!road.has(key)&&!keep.has(key)&&(BAL.has(k)||!deco.has(key))}
 cv.addEventListener('click',e=>{
   if(st.over||paused)return;
   if(MP&&e.shiftKey){const r0=cv.getBoundingClientRect();mpPing((e.clientX-r0.left)*W*C/r0.width,(e.clientY-r0.top)*H*C/r0.height);return}
@@ -4435,6 +4478,7 @@ function buildAs(o,k,cx,cy){
   if(MP){n.ow=o;n.skin=(pl.eq&&pl.eq[k])||'classic'}
   stat(n);st.tw.push(n);
   if(!remote){st.built++;save.stats.built++;questAdd('build',1)}runSaveSoon();
+  if(BAL.has(k)){n.arr=1;n.pop=0;n.ph=Math.random()*6.28;sfx('place');return true}
   sfx('place');st.fx.push({x:n.x,y:n.y,r:22,a:.8,c:'255,255,255'});burst(n.x,n.y+6,'#c8b48a',8);
   return true;
 }
@@ -4606,7 +4650,7 @@ function guestStep(dt){
     const dx=e._tx-e._fx,dy=e._ty-e._fy;if(dx*dx+dy*dy>3600){e.x=e._tx;e.y=e._ty;continue}
     const u=Math.min(1,(now-e._t0)/iv);e.x=e._fx+dx*u;e.y=e._fy+dy*u}
   for(const e of st.en){if(e.born>0)e.born-=dt;if(e.hf>0)e.hf-=dt*6}
-  for(const t of st.tw){if(t.fl>0)t.fl=Math.max(0,t.fl-dt*6);if(t.pop>0)t.pop=Math.max(0,t.pop-dt*2.2);if(T[t.k]&&T[t.k].drone)t.da=(t.da||0)+dt*1.6}
+  for(const t of st.tw){if(t.fl>0)t.fl=Math.max(0,t.fl-dt*6);if(t.pop>0)t.pop=Math.max(0,t.pop-dt*2.2);if(t.arr>0)t.arr=Math.max(0,t.arr-dt);if(T[t.k]&&T[t.k].drone)t.da=(t.da||0)+dt*1.6}
   // Shots fly on the guest's own screen: straight (Ballista), out and back (Boomerang) or after their target
   for(const b of st.bl){
     if(b.free===1){const v=520*dt;b.x+=b.vx*v;b.y+=b.vy*v;continue}
