@@ -3582,7 +3582,8 @@ function freeOk(k,x,y){if(!Number.isFinite(x)||!Number.isFinite(y))return false;
   if(maskHit(cx,cy,TRO))return false;
   return !st.tw.some(t=>!T[t.k].trap&&Math.hypot(t.cx-x,t.cy-y)<TR*2)}
 // The nearest free spot to where the pointer is (within about a third of a tile), so a tower slides up to the road or a neighbour
-function freeSpot(k,x,y){if(freeOk(k,x,y))return{x,y};let b=null,bd=1e9;for(let r=.04;r<=.36;r+=.04){const n=Math.max(8,Math.round(r*60));for(let i=0;i<n;i++){const a=i/n*6.2832,qx=x+Math.cos(a)*r,qy=y+Math.sin(a)*r;if(freeOk(k,qx,qy)){const d=r;if(d<bd){bd=d;b={x:Math.round(qx*100)/100,y:Math.round(qy*100)/100}}}}if(b)return b}return null}
+function freeSpot(k,x,y){const R=ptype==='mouse'?.36:.6;let id=0;for(const t of st.tw)id+=t._id;const key=k+'|'+x+'|'+y+'|'+st.tw.length+'|'+id+'|'+cur+','+lay+'|'+R;if(FREE.sk===key)return FREE.sv;FREE.sk=key;return FREE.sv=freeSpot0(k,x,y,R)}
+function freeSpot0(k,x,y,R=.36){if(freeOk(k,x,y))return{x,y};for(let r=.04;r<=R+1e-9;r+=.04){const n=Math.max(8,Math.round(r*60));for(let i=0;i<n;i++){const a=i/n*6.2832,qx=Math.round((x+Math.cos(a)*r)*100)/100,qy=Math.round((y+Math.sin(a)*r)*100)/100;if(freeOk(k,qx,qy))return{x:qx,y:qy}}}return null}
 // The tower under a point (tile units), the nearest one within reach of a tap
 function twAtP(p){if(!p)return null;let b=null,bd=FREE.on?TR*1.15:.5;for(const t of st.tw){const d=Math.hypot(t.cx-p.x,t.cy-p.y);if(d<=bd+1e-6){bd=d;b=t}}return b}
 cv.addEventListener('click',e=>{
