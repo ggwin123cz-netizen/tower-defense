@@ -884,7 +884,7 @@ input,textarea{-webkit-user-select:text;user-select:text}
 const C=40,W=16,H=10,cv=document.getElementById('c');let g=cv.getContext('2d');
 // Board drawn at 2x on normal screens and 3x on high-density ones (crisp, but a third of the pixels on a 1x screen)
 const S=(devicePixelRatio||1)>=1.75?3:2;cv.width=W*C*S;cv.height=H*C*S;g.scale(S,S);
-let CS=S; // the board canvas's current scale; it can step down on a slow graphics chip (qualGuard)
+let CS=S,CSmax=S,fitN=0; // the board canvas's current scale (fitScale) and the most it may be (lowered on a slow graphics chip by qualGuard)
 const $=id=>document.getElementById(id);
 const FONT='"Barlow Condensed",Inter,sans-serif';
 let LK=1,route,wp,deco,dif=1,auto=false,mapI=0,layI=0,cur=0,lay=0,MAXW=20,paused=true,inGame=false,AV=[];
@@ -2063,7 +2063,7 @@ function confetti(){const c=$('confetti');if(matchMedia('(prefers-reduced-motion
     for(;acc>=1000/60;acc-=1000/60){f++;for(const p of P){p.x+=p.vx;p.y+=p.vy;p.vy+=.32;p.vx*=.99;p.r+=p.vr}}x.clearRect(0,0,w,h);for(const p of P){x.save();x.translate(p.x,p.y);x.rotate(p.r);x.scale(1,Math.cos(f*.15+p.r));x.fillStyle=p.c;x.globalAlpha=Math.max(0,1-f/200);x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);x.restore()}
     if(f<200&&!$('ov').hidden)requestAnimationFrame(step);else{x.clearRect(0,0,w,h);c.hidden=true}})()}
 function hitSparks(x,y,col){if(st.pt.length>420)return;const c=col&&col[0]==='#'?col:'#ffffff';if(st.fx.length<90)st.fx.push({x,y,r:7,a:.55,c:rgbOf(c).join(','),thin:1,hit:1});for(let i=0;i<4;i++){const an=Math.random()*6.283,sp=60+Math.random()*80;st.pt.push({x,y,vx:Math.cos(an)*sp,vy:Math.sin(an)*sp,l:.3,c,spark:1})}}
-const bg=document.createElement('canvas');bg.width=W*C*S;bg.height=H*C*S;
+const bg=document.createElement('canvas');bg.width=W*C*S;bg.height=H*C*S;let bgN=0;
 const ghost=document.createElement('canvas');ghost.width=ghost.height=162;
 const bgT=document.createElement('canvas');bgT.width=bg.width;bgT.height=bg.height;
 // Decorations for the newer worlds, drawn with the shared shading helpers (g is pointed at the background canvas)
@@ -2194,7 +2194,7 @@ const TD={
     const r=R(),px=x*C+8+R()*(C-16),py=y*C+8+R()*(C-16);if(r<.18){const s=3+R()*5;E(px,py,s,s*.6,'rgba(0,0,0,.22)');E(px-s*.15,py-s*.12,s*.75,s*.42,'rgba(255,255,255,.08)')}else if(r<.24)rock(px,py,'#7a7c84','#9a9ca4')}
 };
 DECO.neon=DECO.factory;TD.neon=TD.factory; // Neon City is painted; drawn fallback borrows the factory look
-function buildBG(){
+function buildBG(){bgN++;
   const b=bg.getContext('2d');b.setTransform(S,0,0,S,0,0);b.clearRect(0,0,W*C,H*C);
   {const pic=!customMap&&mapPic(cur+','+lay);if(pic){b.imageSmoothingQuality='high';b.drawImage(pic,0,0,W*C,H*C);return}}let sd=7;const R=()=>(sd=sd*16807%2147483647)/2147483647;
   const tn=MAPS[cur].th,th=TH[tn];
@@ -2313,8 +2313,8 @@ function rgba(c,a){const k=c+'@'+a;let v=_sh.get(k);if(v)return v;const[r,gg,b]=
 const _gc=new WeakMap();
 function cg(k,f){let m=_gc.get(g);if(!m||m.size>5000){m=new Map();_gc.set(g,m)}let v=m.get(k);if(!v){v=f();m.set(k,v)}return v}
 const q2=v=>Math.round(v*2)/2;
-function sph(x,y,r,c,hi=.5,lo=.4){x=q2(x);y=q2(y);r=Math.max(.5,q2(r));return cg('s'+c+x+','+y+','+r+','+hi+','+lo,()=>{const gr=g.createRadialGradient(x-r*.35,y-r*.45,r*.05,x,y,r*1.05);gr.addColorStop(0,shade(c,hi));gr.addColorStop(.5,c);gr.addColorStop(1,shade(c,-lo));return gr})}
-function lin(x0,y0,x1,y1,c,hi=.35,lo=.35){x0=q2(x0);y0=q2(y0);x1=q2(x1);y1=q2(y1);return cg('l'+c+x0+','+y0+','+x1+','+y1+','+hi+','+lo,()=>{const gr=g.createLinearGradient(x0,y0,x1,y1);gr.addColorStop(0,shade(c,hi));gr.addColorStop(.45,c);gr.addColorStop(1,shade(c,-lo));return gr})}
+function sph(x,y,r,c,hi=.5,lo=.4){x=q2(x);y=q2(y);r=Math.max(.5,q2(r));return cg('s'+c+x+','+y+','+r+','+hi+','+lo,()=>{const gr=g.createRadialGradient(x-r*.35,y-r*.45,r*.05,x,y,r*1.05);gr.addColorStop(0,shade(c,hi));gr.addColorStop(.5,c);gr.addColorStop(1,shade(c,-lo));gr._op=opq(c);return gr})}
+function lin(x0,y0,x1,y1,c,hi=.35,lo=.35){x0=q2(x0);y0=q2(y0);x1=q2(x1);y1=q2(y1);return cg('l'+c+x0+','+y0+','+x1+','+y1+','+hi+','+lo,()=>{const gr=g.createLinearGradient(x0,y0,x1,y1);gr.addColorStop(0,shade(c,hi));gr.addColorStop(.45,c);gr.addColorStop(1,shade(c,-lo));gr._op=opq(c);return gr})}
 const fo=(f,c,lw=1)=>{g.fillStyle=f;g.fill();if(c){g.strokeStyle=c;g.lineWidth=lw;g.stroke()}};
 const rp=(x,y,w,h,r)=>{g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h)};
 function ball(x,y,r,c,ol=1){g.beginPath();g.arc(x,y,r,0,7);fo(sph(x,y,r,c),ol?shade(c,-.6):0,ol);if(r>=2.6){g.fillStyle='rgba(255,255,255,.34)';g.beginPath();g.ellipse(x-r*.36,y-r*.42,r*.27,r*.15,-.6,0,7);g.fill();g.fillStyle='rgba(255,255,255,.1)';g.beginPath();g.arc(x+r*.3,y+r*.38,r*.2,0,7);g.fill()}}
@@ -2573,6 +2573,24 @@ const lumOf=c=>{const[r,gg,b]=rgbOf(c);return r*.3+gg*.59+b*.11};
 // into a fat dark stroke, which leaves a clean dark rim around the whole silhouette; the normal pass then draws on top.
 // Faint fills (shadows, glows, rgba under .5), text and images are skipped in that pass, so only the body gets a rim.
 const SIL={fl:0,fa:0,n:0,off:0,on:0,ctx:null,c:'rgba(16,20,14,.92)',w:3.4};
+const DIraw=CanvasRenderingContext2D.prototype.drawImage; // the browser's own drawImage (the rim pass below leaves pictures out)
+// Hidden rims: a rim stroke that lies wholly inside a solid disc drawn in the normal pass (an enemy's round body, a tower's deck)
+// ends up under that disc, so it is not drawn at all (on a tower most of the turret's rim is hidden under the deck). While the rim
+// pass runs, RC follows the canvas transform and each path call widens the path's box in canvas pixels (round parts count with
+// their whole circle, so the box is never too small). A path that is just one full circle or ellipse, filled at full alpha in an
+// opaque colour without a clip, becomes such a disc (as the largest circle that fits inside it). The picture stays the same.
+const RC={on:0,a:1,b:0,c:0,d:1,e:0,f:0,ms:[],x0:0,y0:0,x1:0,y1:0,n:0,ox:0,oy:0,or:-1,occ:[],rx:0,ry:0,rr:-1,md:0,cl:0}; // occ: x,y,r of each disc in a row
+const OPQ=new Map(),OPC=document.createElement('canvas').getContext('2d');
+// Whether a fill style covers what is under it: a colour the canvas writes as #rrggbb, or a shading gradient made from one (_op)
+function opq(v){if(typeof v!=='string')return !!(v&&v._op);let r=OPQ.get(v);if(r===undefined){if(OPQ.size>4000)OPQ.clear();OPC.fillStyle='#000';OPC.fillStyle=v;r=OPC.fillStyle[0]==='#';OPQ.set(v,r)}return r}
+const rcMin=()=>{const s=RC.a*RC.a+RC.b*RC.b+RC.c*RC.c+RC.d*RC.d,d=RC.a*RC.d-RC.b*RC.c;return Math.sqrt(Math.max(0,(s-Math.sqrt(Math.max(0,s*s-4*d*d)))/2))},
+  rcMax=()=>{const s=RC.a*RC.a+RC.b*RC.b+RC.c*RC.c+RC.d*RC.d,d=RC.a*RC.d-RC.b*RC.c;return Math.sqrt((s+Math.sqrt(Math.max(0,s*s-4*d*d)))/2)};
+function rcAdd(x,y,r){RC.occ.push(x,y,r);if(r>RC.rr){RC.rx=x;RC.ry=y;RC.rr=r;RC.md=Infinity}}
+// A solid disc of radius r around (x,y) in the current coordinates that the normal pass will draw (a tower's cached deck)
+function rcDisc(x,y,r){if(!RC.on)return;rcAdd(RC.a*x+RC.c*y+RC.e,RC.b*x+RC.d*y+RC.f,r*rcMin())}
+// Is the current path, widened by m canvas pixels, wholly inside one of the discs?
+function rcHid(m){if(RC.x1<RC.x0)return false;if(RC.rr>0&&RC.md+m<=RC.rr)return true;
+  const O=RC.occ;for(let i=0;i<O.length;i+=3){const r=O[i+2]-m;if(r<=0)continue;const dx=Math.max(RC.x1-O[i],O[i]-RC.x0),dy=Math.max(RC.y1-O[i+1],O[i+1]-RC.y0);if(dx*dx+dy*dy<=r*r)return true}return false}
 (function(){const P=CanvasRenderingContext2D.prototype,F=P.fill,S=P.stroke,FR=P.fillRect,DI=P.drawImage,FT=P.fillText,ST=P.strokeText,SV=P.save,RS=P.restore;
   // Speed: every canvas call in the game goes through these wrappers, so the usual case (no rim or flash pass) returns straight
   // away. The colours the drawing code sets are remembered as given (_fs/_ss, kept across save/restore), so the rim pass can tell
@@ -2587,16 +2605,49 @@ const SIL={fl:0,fa:0,n:0,off:0,on:0,ctx:null,c:'rgba(16,20,14,.92)',w:3.4};
   const FD=Object.getOwnPropertyDescriptor(P,'fillStyle'),SD=Object.getOwnPropertyDescriptor(P,'strokeStyle'),FG=FD.get,FS=FD.set,SG=SD.get,SS=SD.set;
   Object.defineProperty(P,'fillStyle',{configurable:true,enumerable:true,get:FG,set(v){this._fs=v;if(!(SIL.on||SIL.fl)||this!==SIL.ctx)FS.call(this,v)}});
   Object.defineProperty(P,'strokeStyle',{configurable:true,enumerable:true,get:SG,set(v){this._ss=v;if(!(SIL.on||SIL.fl)||this!==SIL.ctx){this._rim=0;SS.call(this,v)}}});
-  P.save=function(){const k=this._sk||(this._sk=[]);k.push(this._fs,this._ss,this._rim);SV.call(this)};
-  P.restore=function(){const k=this._sk;if(k&&k.length){this._rim=k.pop();this._ss=k.pop();this._fs=k.pop()}RS.call(this)};
+  P.save=function(){const k=this._sk||(this._sk=[]);k.push(this._fs,this._ss,this._rim);if(RC.on&&this===SIL.ctx)RC.ms.push(RC.a,RC.b,RC.c,RC.d,RC.e,RC.f,RC.cl);SV.call(this)};
+  P.restore=function(){const k=this._sk;if(k&&k.length){this._rim=k.pop();this._ss=k.pop();this._fs=k.pop()}
+    if(RC.on&&this===SIL.ctx&&RC.ms.length){const m=RC.ms;RC.cl=m.pop();RC.f=m.pop();RC.e=m.pop();RC.d=m.pop();RC.c=m.pop();RC.b=m.pop();RC.a=m.pop()}RS.call(this)};
+  // Following the transform and the path's box during the rim pass (see RC)
+  // (the busy calls get wrappers of their own size, which is quicker than passing their arguments on as a list)
+  {const pt=(x,y)=>{const X=RC.a*x+RC.c*y+RC.e,Y=RC.b*x+RC.d*y+RC.f;if(X<RC.x0)RC.x0=X;if(X>RC.x1)RC.x1=X;if(Y<RC.y0)RC.y0=Y;if(Y>RC.y1)RC.y1=Y;
+       if(RC.rr>0){const u=X-RC.rx,v=Y-RC.ry,d=Math.sqrt(u*u+v*v);if(d>RC.md)RC.md=d}},
+     seg=()=>{RC.n++;RC.or=-1},
+     rnd=(x,y,r,a0,a1,ri)=>{const X=RC.a*x+RC.c*y+RC.e,Y=RC.b*x+RC.d*y+RC.f,hx=Math.abs(r)*Math.sqrt(RC.a*RC.a+RC.c*RC.c),hy=Math.abs(r)*Math.sqrt(RC.b*RC.b+RC.d*RC.d);
+       if(X-hx<RC.x0)RC.x0=X-hx;if(X+hx>RC.x1)RC.x1=X+hx;if(Y-hy<RC.y0)RC.y0=Y-hy;if(Y+hy>RC.y1)RC.y1=Y+hy;
+       if(RC.rr>0){const u=X-RC.rx,v=Y-RC.ry,d=Math.sqrt(u*u+v*v)+Math.max(hx,hy);if(d>RC.md)RC.md=d}
+       if(RC.n===0&&Math.abs(a1-a0)>=6.283){RC.ox=X;RC.oy=Y;RC.or=Math.abs(ri)*rcMin()}else RC.or=-1;RC.n++},
+     w=(k,f)=>{const o=P[k];P[k]=function(){if(RC.on&&this===SIL.ctx)f.apply(this,arguments);return o.apply(this,arguments)}};
+   {const o=P.beginPath;P.beginPath=function(){if(RC.on&&this===SIL.ctx){RC.x0=RC.y0=1e9;RC.x1=RC.y1=-1e9;RC.n=0;RC.or=-1;RC.md=0}return o.call(this)}}
+   {const o=P.moveTo;P.moveTo=function(x,y){if(RC.on&&this===SIL.ctx){pt(x,y);seg()}return o.call(this,x,y)}}
+   {const o=P.lineTo;P.lineTo=function(x,y){if(RC.on&&this===SIL.ctx){pt(x,y);seg()}return o.call(this,x,y)}}
+   {const o=P.quadraticCurveTo;P.quadraticCurveTo=function(a,b,x,y){if(RC.on&&this===SIL.ctx){pt(a,b);pt(x,y);seg()}return o.call(this,a,b,x,y)}}
+   {const o=P.bezierCurveTo;P.bezierCurveTo=function(a,b,c,d,x,y){if(RC.on&&this===SIL.ctx){pt(a,b);pt(c,d);pt(x,y);seg()}return o.call(this,a,b,c,d,x,y)}}
+   w('arcTo',(a,b,x,y)=>{pt(a,b);pt(x,y);seg()});
+   {const o=P.arc;P.arc=function(x,y,r,a0,a1,cc){if(RC.on&&this===SIL.ctx)rnd(x,y,r,a0,a1,r);return o.call(this,x,y,r,a0,a1,cc)}}
+   {const o=P.ellipse;P.ellipse=function(x,y,rx,ry,ro,a0,a1,cc){if(RC.on&&this===SIL.ctx){const p=Math.abs(rx),q=Math.abs(ry);rnd(x,y,p>q?p:q,a0,a1,p>q?q:p)}return o.call(this,x,y,rx,ry,ro,a0,a1,cc)}}
+   const box=(x,y,ww,h)=>{pt(x,y);pt(x+ww,y);pt(x,y+h);pt(x+ww,y+h);seg()};
+   {const o=P.rect;P.rect=function(x,y,ww,h){if(RC.on&&this===SIL.ctx)box(x,y,ww,h);return o.call(this,x,y,ww,h)}}
+   if(P.roundRect)w('roundRect',box);
+   w('clip',()=>{RC.cl=1});
+   {const o=P.translate;P.translate=function(x,y){if(RC.on&&this===SIL.ctx){RC.e+=RC.a*x+RC.c*y;RC.f+=RC.b*x+RC.d*y}return o.call(this,x,y)}}
+   {const o=P.scale;P.scale=function(x,y){if(RC.on&&this===SIL.ctx){RC.a*=x;RC.b*=x;RC.c*=y;RC.d*=y}return o.call(this,x,y)}}
+   {const o=P.rotate;P.rotate=function(t){if(RC.on&&this===SIL.ctx){const co=Math.cos(t),si=Math.sin(t),a=RC.a,b=RC.b;RC.a=a*co+RC.c*si;RC.b=b*co+RC.d*si;RC.c=RC.c*co-a*si;RC.d=RC.d*co-b*si}return o.call(this,t)}}
+   w('transform',(a,b,c,d,e,f)=>{const A=RC.a,B=RC.b,C2=RC.c,D=RC.d;RC.a=A*a+C2*b;RC.b=B*a+D*b;RC.c=A*c+C2*d;RC.d=B*c+D*d;RC.e+=A*e+C2*f;RC.f+=B*e+D*f});
+   w('setTransform',(a,b,c,d,e,f)=>{if(a===undefined){a=d=1;b=c=e=f=0}else if(typeof a==='object'){({a=1,b=0,c=0,d=1,e=0,f=0}=a)}RC.a=a;RC.b=b;RC.c=c;RC.d=d;RC.e=e;RC.f=f});
+   w('resetTransform',()=>{RC.a=RC.d=1;RC.b=RC.c=RC.e=RC.f=0})}
   const rim=x=>{if(!x._rim){SS.call(x,SIL.c);x._rim=1}};
   P.fill=function(){if(!(SIL.on||SIL.fl)||this!==SIL.ctx)return F.apply(this,arguments);if(faint(this,this._fs))return;
     if(SIL.fl){const ga=this.globalAlpha;SV.call(this);FS.call(this,'#fff');this.globalAlpha=ga*SIL.fa;F.apply(this,arguments);RS.call(this);return}
     const p=arguments[0] instanceof Path2D?arguments[0]:null,lj=this.lineJoin,lw=this.lineWidth;
-    rim(this);this.lineJoin='round';this.lineWidth=SIL.w*2/SIL.k;p?S.call(this,p):S.call(this);this.lineJoin=lj;this.lineWidth=lw};
+    // hidden under a solid disc of the normal pass (the 1.42 covers square line ends, the .75 the soft edge)
+    if(RC.on&&!p&&rcHid(SIL.w/SIL.k*rcMax()*1.42+.75))return;
+    rim(this);this.lineJoin='round';this.lineWidth=SIL.w*2/SIL.k;p?S.call(this,p):S.call(this);this.lineJoin=lj;this.lineWidth=lw;
+    if(RC.on&&!p&&RC.or>0&&!RC.cl&&this.globalAlpha===1&&this.globalCompositeOperation==='source-over'&&opq(this._fs))rcAdd(RC.ox,RC.oy,RC.or)};
   P.stroke=function(){if(!(SIL.on||SIL.fl)||this!==SIL.ctx)return S.apply(this,arguments);if(faint(this,this._ss))return;
     if(SIL.fl){const ga=this.globalAlpha;SV.call(this);SS.call(this,'#fff');this.globalAlpha=ga*SIL.fa;S.apply(this,arguments);RS.call(this);return}
-    const lj=this.lineJoin,lw=this.lineWidth;rim(this);this.lineJoin='round';this.lineWidth=lw+SIL.w*2/SIL.k;S.apply(this,arguments);this.lineJoin=lj;this.lineWidth=lw};
+    const lj=this.lineJoin,lw=this.lineWidth;if(RC.on&&!(arguments[0] instanceof Path2D)&&rcHid((lw/2+SIL.w/SIL.k)*rcMax()*1.42+.75))return;
+    rim(this);this.lineJoin='round';this.lineWidth=lw+SIL.w*2/SIL.k;S.apply(this,arguments);this.lineJoin=lj;this.lineWidth=lw};
   P.fillRect=function(){if((SIL.on||SIL.fl)&&this===SIL.ctx)return;return FR.apply(this,arguments)};
   P.drawImage=function(){if((SIL.on||SIL.fl)&&this===SIL.ctx)return;return DI.apply(this,arguments)};
   P.fillText=function(){if((SIL.on||SIL.fl)&&this===SIL.ctx)return;return FT.apply(this,arguments)};
@@ -2606,7 +2657,12 @@ function silGuard(ms){if(SIL.off||document.hidden)return;SIL.avg=SIL.avg===undef
 // Draws fn again as a white silhouette (a hit enemy flashes white)
 function flashDraw(fn,a){if(a<=0||SIL.on)return;g.save();SIL.fl=1;SIL.fa=a;SIL.ctx=g;try{fn()}finally{SIL.fl=0;SIL.ctx=null;g.restore()}}
 // Runs fn twice: rim pass, then the real drawing
-function silDraw(fn){if(SIL.on||SIL.off){fn();return}g.save();SIL.on=1;SIL.ctx=g;{const m=g.getTransform();SIL.k=Math.sqrt(Math.abs(m.a*m.d-m.b*m.c))||1}try{fn()}finally{SIL.on=0;SIL.ctx=null;g.restore()}fn()}
+// On the board (and the tower pictures, which have its scale) the rim keeps its width on the board when the board's resolution
+// follows its size on screen (CS below S): the same look as at S
+function silDraw(fn){if(SIL.on||SIL.off){fn();return}g.save();SIL.on=1;SIL.ctx=g;
+  {const m=g.getTransform();SIL.k=Math.sqrt(Math.abs(m.a*m.d-m.b*m.c))||1;if(CS!==S&&(g===GB||TCR))SIL.k*=S/CS;
+   RC.a=m.a;RC.b=m.b;RC.c=m.c;RC.d=m.d;RC.e=m.e;RC.f=m.f;RC.ms.length=0;RC.occ.length=0;RC.rr=-1;RC.cl=0;RC.x0=RC.y0=-1e9;RC.x1=RC.y1=1e9;RC.n=1;RC.or=-1;RC.md=Infinity;RC.on=1} // a path left over from before counts as unknown
+  try{fn()}finally{RC.on=0;SIL.on=0;SIL.ctx=null;g.restore()}fn()}
 // The tower body: a round keep TWH tall under the top deck, lifted TWL so it stands in its tile.
 // The wall is lit from the left, darkens towards the ground, and each skin gives it its own material (WALLFX).
 const TWH=9,TWL=4;
@@ -2720,7 +2776,7 @@ function drawTower0(t,part){
   // Plain skins have a base that never moves: it is drawn once (with its outline) per tower kind, skin and upgrade stage and stamped
   if(!sg&&BSTATIC.has(sk.id)){if(!SIL.on){const key=k+'|'+sk.id+'|'+(n>=11?3:n>=7?2:n>=3?1:0);let c=BCACHE[key];
       if(!c){c=BCACHE[key]=document.createElement('canvas');c.width=46*BPX;c.height=(TWH+46)*BPX;paint(c,46,()=>{g.translate(23,21);silDraw(()=>towerBase(sk,sg,n,k))})}
-      g.drawImage(c,-23,-21,46,TWH+46)}}
+      g.drawImage(c,-23,-21,46,TWH+46)}else if(opq(sk.o))rcDisc(0,0,15.5)}
   else towerBase(sk,sg,n,k);
   }
   if(sg)sg.top(t,fl);
@@ -2940,14 +2996,50 @@ function drawTower0(t,part){
   if(t.stn>0)for(let i=0;i<3;i++){const an=tm*5+i*2.094;star(t.x+Math.cos(an)*10,ty-19+Math.sin(an)*3,3.2,'#ffe066')}
   if(t.jm){g.strokeStyle='rgba(190,120,255,.85)';g.setLineDash([2,3]);g.lineWidth=1.5;g.beginPath();g.arc(t.x,ty,18*sc,0,7);g.stroke();g.setLineDash([])}
   if(t.buff>0){cir(t.x-13,ty-13,5,'#c77dff');g.strokeStyle='#fff';g.lineWidth=1.4;g.beginPath();g.moveTo(t.x-15.5,ty-12);g.lineTo(t.x-13,ty-14.8);g.lineTo(t.x-10.5,ty-12);g.stroke()}
+  const dmgT=t.dmg>0&&(t===st.sel||(st.hover&&st.hovT===t));
+  // Gold ring, upgrade lights and level badge of a plain tower come from a small picture (see marksPic); otherwise drawn here
+  if(t.sp!==undefined||n<1||n>=15||T[k].trap||pp>0||dmgT||!marksPic(t,n,sc,ty)){
   if(t.sp!==undefined){const c=SPCOL[t.sp]||SPCOL[0];glow(t.x,ty,26*sc,c,.28+.1*Math.sin(tm*3+t.x));g.strokeStyle='rgb('+c+')';g.lineWidth=2.4;g.beginPath();g.arc(t.x,ty,19*sc,0,7);g.stroke();g.strokeStyle='rgba('+c+',.45)';g.lineWidth=1;g.beginPath();g.arc(t.x,ty,22*sc,0,7);g.stroke();star(t.x-13,ty+13,4.2,'rgb('+c+')')}
-  else if(n>=10){g.strokeStyle='#f4c152';g.lineWidth=2;g.beginPath();g.arc(t.x,ty,19*sc,0,7);g.stroke()}
-  // Upgrade lights: one coloured light on the rim per level in damage (red), speed (yellow), range (blue) and special (purple)
-  if(n>0&&!T[k].trap){const U=[['d','255,90,90'],['s','255,210,80'],['r','90,180,255'],['z','200,120,255']];let i=0;for(const[u2,c]of U)for(let j=0;j<t.u[u2];j++,i++){const an=Math.PI*.62+i*.13;const lx=t.x+Math.cos(an)*19*sc,ly=ty+2+Math.sin(an)*19*sc;cir(lx,ly,1.6,'rgb('+c+')');if(n>=15)glow(lx,ly,4,c,.6)}}
+  else if(n>=10)markRing(t.x,ty,sc);
+  if(n>0&&!T[k].trap)markLights(t,ty,sc,n);
   if(n>=18&&!T[k].trap)glow(t.x,ty,30*sc,'255,215,90',.18+.08*Math.sin(tm*3+t.x));
-  if(t.dmg>0&&(t===st.sel||(st.hover&&st.hovT===t))){g.font='700 10px '+FONT;g.textAlign='center';g.textBaseline='top';const s=fmt(t.dmg),w=g.measureText(s).width+8;rr(t.x-w/2,ty+16*sc,w,11,5.5,'rgba(10,14,19,.75)');g.fillStyle=T[k].gen?'#f4c152':'#9fdcff';g.fillText(s,t.x,ty+16*sc+1)}
-  if(n>0){const bx=t.x+13,by=ty-13;g.beginPath();g.moveTo(bx,by-7.5);g.lineTo(bx+6.5,by-4);g.lineTo(bx+6,by+3);g.lineTo(bx,by+7);g.lineTo(bx-6,by+3);g.lineTo(bx-6.5,by-4);g.closePath();fo(lin(0,by-7.5,0,by+7,'#f4c152',.4,.35),'#7a5512',1.1);g.fillStyle='#3d2b00';g.font='700 10px '+FONT;g.textAlign='center';g.textBaseline='middle';g.fillText(n,bx,by+.5)}
+  if(dmgT){g.font='700 10px '+FONT;g.textAlign='center';g.textBaseline='top';const s=fmt(t.dmg),w=g.measureText(s).width+8;rr(t.x-w/2,ty+16*sc,w,11,5.5,'rgba(10,14,19,.75)');g.fillStyle=T[k].gen?'#f4c152':'#9fdcff';g.fillText(s,t.x,ty+16*sc+1)}
+  if(n>0)markBadge(t.x,ty,n)}
 }
+// The marks on top of a tower: gold ring (level 10+), one coloured light on the rim per level in damage (red), speed (yellow),
+// range (blue) and special (purple), glowing from level 15, and the level badge
+function markRing(x,ty,sc){g.strokeStyle='#f4c152';g.lineWidth=2;g.beginPath();g.arc(x,ty,19*sc,0,7);g.stroke()}
+const MKU=[['d','rgb(255,90,90)','255,90,90'],['s','rgb(255,210,80)','255,210,80'],['r','rgb(90,180,255)','90,180,255'],['z','rgb(200,120,255)','200,120,255']];
+function markLights(t,ty,sc,n){let i=0;for(const[u2,c,c2]of MKU)for(let j=0;j<t.u[u2];j++,i++){const an=Math.PI*.62+i*.13;const lx=t.x+Math.cos(an)*19*sc,ly=ty+2+Math.sin(an)*19*sc;cir(lx,ly,1.6,c);if(n>=15)glow(lx,ly,4,c2,.6)}}
+function markBadge(x,ty,n){const bx=x+13,by=ty-13;g.beginPath();g.moveTo(bx,by-7.5);g.lineTo(bx+6.5,by-4);g.lineTo(bx+6,by+3);g.lineTo(bx,by+7);g.lineTo(bx-6,by+3);g.lineTo(bx-6.5,by-4);g.closePath();fo(lin(0,by-7.5,0,by+7,'#f4c152',.4,.35),'#7a5512',1.1);g.fillStyle='#3d2b00';g.font='700 10px '+FONT;g.textAlign='center';g.textBaseline='middle';g.fillText(n,bx,by+.5)}
+// Speed: the marks of a plain tower (no glow) are drawn once into two small canvases per tower, its outline for the rim pass and
+// the marks themselves, at the exact pixel offset they have on the board, and copied 1:1 (36 upgraded towers: ~2.5 ms less per
+// frame on a slow machine). The pictures are made again when anything they show changes: levels, size, board scale or position
+// within a pixel, rim width, or once the game font has loaded. The look stays the same.
+let FONTN=0;try{document.fonts.addEventListener('loadingdone',()=>FONTN++)}catch(e){}
+function marksPic(t,n,sc,ty){
+  if(!(g===GB||TCR)||(!TCR&&st.shake>0)||g.globalAlpha!==1||g.globalCompositeOperation!=='source-over')return false;
+  const m=g.getTransform();if(m.b||m.c||!(m.a>0)||!(m.d>0))return false;
+  // the box the marks fill: ring and lights around the top, the badge up right, plus the rim and a pixel of smoothing
+  const e=(SIL.off?0:SIL.w/(Math.sqrt(m.a*m.d)*(CS!==S?S/CS:1)))+1.5,R=19*sc,
+    x0=m.a*(t.x-R-3.6-e)+m.e,y0=m.d*(ty-Math.max(R+1,21.05)-e)+m.f,x1=m.a*(t.x+Math.max(R+1,20.05)+e)+m.e,y1=m.d*(ty+R+3.6+e)+m.f;
+  // marks that reach past the canvas edge are drawn directly (the browser smooths a shape cut by the edge a little differently)
+  if(x0<0||y0<0||x1>g.canvas.width||y1>g.canvas.height)return false;
+  // the picture's corner sits on a whole canvas pixel, and its transform differs from the canvas's only by that whole-pixel shift,
+  // so every edge lands at the same spot within its pixel and is smoothed the same way
+  const ix=Math.floor(x0),iy=Math.floor(y0);
+  const u=t.u.d+t.u.s*64+t.u.r*4096+t.u.z*262144,M=t._mk||(t._mk={}),sl=TCR?'t':'g';let p=M[sl];
+  if(!p||p.u!==u||p.sc!==sc||p.x!==t.x||p.y!==ty||p.a!==m.a||p.d!==m.d||p.e!==m.e||p.f!==m.f||p.m!==e||p.fn!==FONTN)
+    p=M[sl]={u,sc,x:t.x,y:ty,a:m.a,d:m.d,e:m.e,f:m.f,m:e,fn:FONTN,b:null,r:null,k:0};
+  const rimP=SIL.on&&SIL.ctx===g;if(rimP&&p.k!==SIL.k){p.r=null;p.k=SIL.k}
+  let c=rimP?p.r:p.b;
+  if(!c){c=document.createElement('canvas');c.width=Math.ceil(x1)-ix+1;c.height=Math.ceil(y1)-iy+1;const x=c.getContext('2d');if(!x)return false;
+    const o=g,on=SIL.on,cx=SIL.ctx,rc=RC.on;g=x;
+    try{g.setTransform(m.a,0,0,m.d,m.e-ix,m.f-iy);if(rimP){SIL.ctx=g;RC.on=0}else{SIL.on=0;SIL.ctx=null}
+      if(n>=10)markRing(t.x,ty,sc);markLights(t,ty,sc,n);markBadge(t.x,ty,n)}
+    finally{g=o;SIL.on=on;SIL.ctx=cx;RC.on=rc}
+    if(rimP)p.r=c;else p.b=c}
+  g.save();g.setTransform(1,0,0,1,0,0);DIraw.call(g,c,ix,iy);g.restore();return true}
 // Filling in the ground under a tower that stands on a painted round object (crater, rock, tree, crate...): a mound of earth in the
 // colour of the surrounding ground heaps up, then settles into plain ground copied from the calmest nearby spot of the map.
 // Big objects are filled only around the tower. Returns how many fills were started.
@@ -3343,12 +3435,18 @@ function weatherFx(){const k=st.ev,E=EV[k],w=W*C,h=H*C;if(!E)return;
   g.font='700 10px Inter,sans-serif';const tx=E.n.toUpperCase(),tw=g.measureText(tx).width+16;rr(w-tw-8,8,tw,20,6,'rgba(10,14,19,.72)');g.textAlign='left';g.textBaseline='middle';g.fillStyle='rgb('+E.c+')';g.fillText(tx,w-tw,18)}
 // Light over the whole board: slow sun shafts on daylight worlds, then a vignette that frames the action (stronger on dark worlds)
 const SUNNY=new Set(['grass','jungle','autumn','beach','ruins','candy','sky']),DIM=new Set(['haunt','cave','moon','lava','swamp','factory','neon']);
+// Whole-board overlays that never change (the darkened edges, the red of a hit castle, the frost of a blizzard) are painted once
+// at the board's resolution and then copied: a copy costs about a third of filling the whole board with a gradient
+const OVL={};
+function overlay(k,mk){const kk=k+'|'+CS;let c=OVL[kk];
+  if(!c){c=OVL[kk]=document.createElement('canvas');c.width=W*C*CS;c.height=H*C*CS;const o=g;g=c.getContext('2d');g.setTransform(CS,0,0,CS,0,0);g.fillStyle=mk();g.fillRect(0,0,W*C,H*C);g=o}
+  g.drawImage(c,0,0,W*C,H*C)}
 function lightFx(){const tn=MAPS[cur].th;
   if(SUNNY.has(tn)){g.save();g.globalCompositeOperation='lighter';
     const sh=cg('shaft',()=>{const l=g.createLinearGradient(-60,0,60,0);l.addColorStop(0,'rgba(255,240,200,0)');l.addColorStop(.5,'rgba(255,240,200,.075)');l.addColorStop(1,'rgba(255,240,200,0)');return l});
     for(let i=0;i<3;i++){const x=((tm*6+i*260)%(W*C+400))-200;g.save();g.translate(x,-20);g.rotate(.45);g.globalAlpha=.6+.4*Math.sin(tm*.5+i*2);g.fillStyle=sh;g.fillRect(-60,0,120,H*C*1.6);g.restore()}
     g.restore()}
-  const dim=DIM.has(tn);g.fillStyle=cg(dim?'vigD':'vigL',()=>{const r=g.createRadialGradient(W*C/2,H*C/2,H*C*.35,W*C/2,H*C/2,W*C*.62);r.addColorStop(0,'rgba(0,0,0,0)');r.addColorStop(1,'rgba(4,6,12,'+(dim?.42:.26)+')');return r});g.fillRect(0,0,W*C,H*C)}
+  const dim=DIM.has(tn);overlay(dim?'vigD':'vigL',()=>{const r=g.createRadialGradient(W*C/2,H*C/2,H*C*.35,W*C/2,H*C/2,W*C*.62);r.addColorStop(0,'rgba(0,0,0,0)');r.addColorStop(1,'rgba(4,6,12,'+(dim?.42:.26)+')');return r})}
 function ambient(){
   const tn=MAPS[cur].th;
   if(tn==='grass'){
@@ -3409,7 +3507,7 @@ function ambient(){
 function draw(){
   if(FREE.dp){const p=FREE.dp;FREE.dp=null;if(st.pend&&T[st.type]){const q=freeSpot(st.type,p.x,p.y-.9);if(q)st.pend=q}}
   const th=TH[MAPS[cur].th];
-  g.clearRect(0,0,W*C,H*C);g.save();if(st.shake>0)g.translate((Math.random()-.5)*st.shake*2,(Math.random()-.5)*st.shake*2);g.drawImage(bg,0,0,W*C,H*C);
+  g.clearRect(0,0,W*C,H*C);g.save();if(st.shake>0)g.translate((Math.random()-.5)*st.shake*2,(Math.random()-.5)*st.shake*2);g.drawImage(bgView(),0,0,W*C,H*C);
   if(FREE.on&&FREE.ob.length){for(const t of st.tw)if(!t._fc){t._fc=1;if(fillFor(t,t._fa?0:1)&&t._fa&&MP&&!MP.host)t.arr=1}for(const f of st.fill)drawFill(f)}
   for(const s of st.scorch){ell(s.x,s.y+2,36,17,'rgba(25,12,6,'+s.a*.45+')');ell(s.x,s.y+2,20,9,'rgba(255,110,30,'+Math.max(0,s.a-.7)*.8+')')}
   // Tar (or slime) puddles: glossy pools that shrink as they dry up
@@ -3540,10 +3638,10 @@ function draw(){
   {const bs=st.en.filter(e=>e.k==='tank'&&!e.gone&&e.hp>0);if(bs.length){const hp=bs.reduce((a,e)=>a+Math.max(0,e.hp),0),mx=bs.reduce((a,e)=>a+e.mx,0),w=260,x=W*C/2-w/2,y=H*C-26,nm=MAPS[cur].e.tank.n+(bs.length>1?' ×'+bs.length:'');
     rr(x-8,y-17,w+16,32,8,'rgba(10,14,19,.82)');g.textAlign='left';g.textBaseline='middle';g.font='700 9px Inter,sans-serif';g.fillStyle='#ff8a95';g.fillText('BOSS',x,y-7);g.font='700 13px '+FONT;g.fillStyle='#fff';g.fillText(nm.toUpperCase(),x+30,y-7);{const ab=MAPS[cur].e.tank.ab,nw=g.measureText(nm.toUpperCase()).width;if(ab){g.font='600 9.5px Inter,sans-serif';g.fillStyle='rgb('+AB[ab].col+')';g.fillText(BOSSN[ab],x+38+nw,y-7)}}
     g.textAlign='right';g.font='600 9.5px Inter,sans-serif';g.fillStyle='#b7c2d0';g.fillText(fmt(hp)+' / '+fmt(mx),x+w,y-7);rr(x,y+2,w,7,3.5,'rgba(255,255,255,.1)');if(hp>0)rr(x,y+2,Math.max(7,w*hp/mx),7,3.5,'#ff5a6a')}}
-  if(st.hurt>0){g.globalAlpha=st.hurt*.55;g.fillStyle=cg('hurtv',()=>{const r=g.createRadialGradient(W*C/2,H*C/2,H*C*.3,W*C/2,H*C/2,W*C*.6);r.addColorStop(0,'rgba(255,40,60,0)');r.addColorStop(1,'rgba(255,40,60,.9)');return r});g.fillRect(0,0,W*C,H*C);g.globalAlpha=1}
+  if(st.hurt>0){g.globalAlpha=st.hurt*.55;overlay('hurtv',()=>{const r=g.createRadialGradient(W*C/2,H*C/2,H*C*.3,W*C/2,H*C/2,W*C*.6);r.addColorStop(0,'rgba(255,40,60,0)');r.addColorStop(1,'rgba(255,40,60,.9)');return r});g.globalAlpha=1}
   if(st.flash){g.fillStyle='rgba('+st.flash.c+','+Math.max(0,st.flash.a)*.45+')';g.fillRect(0,0,W*C,H*C)}
   // Blizzard: frost creeps in from the edges for a moment
-  if(st.bliz>0){g.globalAlpha=Math.min(1,st.bliz)*.5;g.fillStyle=cg('frostv',()=>{const r=g.createRadialGradient(W*C/2,H*C/2,H*C*.28,W*C/2,H*C/2,W*C*.62);r.addColorStop(0,'rgba(200,235,255,0)');r.addColorStop(1,'rgba(220,245,255,.8)');return r});g.fillRect(0,0,W*C,H*C);g.globalAlpha=1}
+  if(st.bliz>0){g.globalAlpha=Math.min(1,st.bliz)*.5;overlay('frostv',()=>{const r=g.createRadialGradient(W*C/2,H*C/2,H*C*.28,W*C/2,H*C/2,W*C*.62);r.addColorStop(0,'rgba(200,235,255,0)');r.addColorStop(1,'rgba(220,245,255,.8)');return r});g.globalAlpha=1}
   if(st.twp>0){g.fillStyle='rgba(120,90,255,'+Math.min(.14,st.twp*.05)+')';g.fillRect(0,0,W*C,H*C)}
   if(st.mid>0){for(let i=0;i<10;i++){const x=(i*97+tm*30)%(W*C),y=(i*61+tm*40)%(H*C);g.globalAlpha=Math.min(1,st.mid)*.7;star(x,y,2,'#ffd34d')}g.globalAlpha=1}
   if(st.coins&&st.coins.length){const tx=W*C+30,ty=-30;st.coins=st.coins.filter(c=>{const p=(tm-c.t0)/.7;if(p>=1)return false;const e=p*p,x=c.x+(tx-c.x)*e,y=c.y+(ty-c.y)*e-Math.sin(p*Math.PI)*40*(1-c.v*.4),r=3.2*(1-p*.35);
@@ -4893,11 +4991,21 @@ function skyBuild(w,h,dp){SKY.w=w;SKY.h=h;
 let SKYC=null;
 function skyDraw(t,part){const mb=$('mmbg'),menu=!$('mm').hidden&&!inGame,el=menu?mb:$('pgbg');if(mb.style.display!==(menu?'block':'none')){mb.style.display=menu?'block':'none';$('mm').classList.toggle('sky',menu)}
   if(part===undefined||menu){SKYC=null;const c=skyStart(el,t,el);if(c){skyP0(c);skyP1(c);skyP2(c)}return}
-  if(part===0){SKYC=skyStart(el,t,SKY.o||(SKY.o=document.createElement('canvas')));if(SKYC)skyP0(SKYC);return}
+  // Only the sky around the board is drawn and copied: the board covers the rest (on a big window that is three quarters of it)
+  if(part===0){SKYC=skyStart(el,t,SKY.o||(SKY.o=document.createElement('canvas')));if(SKYC){SKYC.ho=skyHole(el);skyClip(SKYC,skyP0)}return}
   const c=SKYC;if(!c||c.el!==el||SKY.w!==c.w||SKY.h!==c.h){SKYC=null;return}
   if(part===1){skyP1(c);return}
-  skyP2(c);SKYC=null;if(el.width!==c.c.width||el.height!==c.c.height){el.width=c.c.width;el.height=c.c.height}
-  const x=el.getContext('2d');x.setTransform(1,0,0,1,0,0);x.drawImage(c.c,0,0)}
+  skyClip(c,skyP2);SKYC=null;if(el.width!==c.c.width||el.height!==c.c.height){el.width=c.c.width;el.height=c.c.height}
+  const x=el.getContext('2d');x.setTransform(1,0,0,1,0,0);
+  if(!c.ho)x.drawImage(c.c,0,0);
+  else{const W2=c.c.width,H2=c.c.height,d=c.dp,X0=Math.floor(c.ho[0]*d),Y0=Math.floor(c.ho[1]*d),X1=Math.ceil((c.ho[0]+c.ho[2])*d),Y1=Math.ceil((c.ho[1]+c.ho[3])*d),
+    R=(sx,sy,sw,sh)=>{if(sw>0&&sh>0)x.drawImage(c.c,sx,sy,sw,sh,sx,sy,sw,sh)};
+    R(0,0,W2,Y0);R(0,Y1,W2,H2-Y1);R(0,Y0,X0,Y1-Y0);R(X1,Y0,W2-X1,Y1-Y0)}}
+// The part of the sky canvas that the board hides for sure (in the canvas's units): the board's box shrunk by 6 pixels, which
+// keeps clear of its rounded corners and the ring around it
+function skyHole(el){if(!cv.isConnected)return null;const b=cv.getBoundingClientRect(),e=el.getBoundingClientRect(),w=b.width-12,h=b.height-12;
+  return w>40&&h>40?[b.left-e.left+6,b.top-e.top+6,w,h]:null}
+function skyClip(c,fn){if(!c.ho){fn(c);return}const x=c.x;x.save();x.beginPath();x.rect(0,0,c.w,c.h);x.rect(c.ho[0],c.ho[1],c.ho[2],c.ho[3]);x.clip('evenodd');try{fn(c)}finally{x.restore()}}
 function skyStart(el,t,cnv){const w=el.clientWidth,h=el.clientHeight,dp=1;if(!w||!h)return null;if(SKY.w!==w||SKY.h!==h)skyBuild(w,h,dp);if(SKY.still)t=40;
   if(cnv.width!==Math.round(w*dp)||cnv.height!==Math.round(h*dp)){cnv.width=Math.round(w*dp);cnv.height=Math.round(h*dp)}
   const x=cnv.getContext('2d');x.setTransform(dp,0,0,dp,0,0);return{el,c:cnv,x,t,w,h,dp,hz:SKY.hz}}
@@ -4938,9 +5046,21 @@ let skyN=0;
 // Slow screen guard: if a battle keeps running under about 50 fps, the towers are first drawn from pictures kept in a shared canvas (tcPrep).
 // If it still runs under about 40 fps while our own code uses well under half of each frame, the time goes into filling pixels
 // (a weak graphics chip), so the board's canvas steps down in resolution: 3x -> 2x -> 1.5x, at most once per 4 seconds of play.
-// Slow code is the rim pass's job (silGuard), so a frame that is busy in script never lowers it.
+// Slow code is the rim pass's job (silGuard), so a frame that is busy in script never lowers it. If it still runs under 40 fps
+// after that (or the resolution is already as low as it goes, as on a machine that draws without graphics acceleration), the
+// rim pass is switched off: it is a quarter to a third of drawing the board.
 const QG={n:0,t:0,js:0,last:0,slow:0};
 function setBoardScale(k){CS=k;cv.width=W*C*k;cv.height=H*C*k;g.setTransform(k,0,0,k,0,0);g._sk=[];g._fs=g._ss=undefined;g._rim=0}
+// The board canvas holds as many pixels as the board covers on the screen (its width times the pixel ratio, in quarter steps,
+// at least 1x, at most CSmax): pixels beyond what the screen shows cost time and show nothing. A board in a small window, the
+// CrazyGames frame or on a phone then fills a half to a quarter of the pixels it did at a fixed 2x or 3x; big screens keep S.
+// Checked every 30 frames and after a resize, at the start of a frame (the canvas is cleared when it changes size).
+function fitScale(){const w=cv.clientWidth;if(!w)return;const need=w*(devicePixelRatio||1)/(W*C),k=Math.max(1,Math.min(CSmax,Math.ceil(need*4-.1)/4));if(k!==CS)setBoardScale(k)}
+addEventListener('resize',()=>{fitN=0});
+// The ground picture at the board's current resolution: a smooth copy made once per map and scale, so each frame copies it 1:1
+// (copying the 2x picture onto a smaller canvas each frame costs about five times as much)
+const BGV={c:null,k:''};
+function bgView(){if(CS===S)return bg;const k=bgN+'|'+CS;if(BGV.k!==k){BGV.k=k;const c=BGV.c||(BGV.c=document.createElement('canvas'));c.width=W*C*CS;c.height=H*C*CS;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(bg,0,0,c.width,c.height)}return BGV.c}
 function qualGuard(ts,ms){const dt=ts-QG.last;QG.last=ts;
   if(!inGame||paused||st.pause||st.over||!$('mm').hidden||document.hidden||dt>250||!(dt>0)){QG.n=QG.t=QG.js=0;return}
   QG.n++;QG.t+=dt;QG.js+=ms;if(QG.t<4000)return;
@@ -4948,7 +5068,9 @@ function qualGuard(ts,ms){const dt=ts-QG.last;QG.last=ts;
   // Under ~50 fps for two checks in a row (8 seconds, so the first moments of a battle cannot trigger it): towers from the shared
   // canvas first (see tcPrep), then a lower resolution
   QG.slow=fr>20?QG.slow+1:0;if(QG.slow>=2&&!TC.on){TC.on=1;return}
-  if(TC.on&&fr>25&&js<fr*.45&&CS>1.5)setBoardScale(CS>2?2:1.5)}
+  if(!TC.on||fr<=25)return;
+  if(js<fr*.45&&CS>1.5){CSmax=CS>2?2:1.5;fitN=0;return}
+  if(!SIL.off&&QG.slow>=4)SIL.off=1}
 // Screens faster than about 105 Hz (120 or 144 Hz laptops and phones) get a new picture on every other refresh: an even
 // 60 or 72 frames a second instead of a rate that keeps falling between 120 and 60, which shows as stutter, and the game
 // does half the work (cooler, quieter, longer battery). Everything moves by elapsed time, so play is the same at any rate.
@@ -4960,6 +5082,7 @@ let lastF=-1e9,rafP=0,rafN=0,rafMed=16.7,rafS=0;const rafI=[];
 function loop(ts){const d=ts-rafP;rafP=ts;if(d>0&&d<100){rafI.push(d);if(rafI.length>15)rafI.shift()}
   rafS++;if((++rafN%8===0||rafN<20)&&rafI.length>=5){const q=rafI.slice().sort((a,b)=>a-b);rafMed=q[q.length>>1]}
   if(rafMed<9.5&&ts>=lastF&&rafS<2&&ts-lastF<rafMed*1.75){requestAnimationFrame(loop);return}lastF=ts;rafS=0;
+  if(fitN--<=0){fitN=30;fitScale()}
   const t0=performance.now();TC.ms=0;simStep(ts);{const t1=performance.now();draw();silGuard(performance.now()-t1-TC.ms)}ui();
   // In battle the sky is redrawn over three frames (see skyDraw); in the menus every frame
   skyN++;if(inGame&&$('mm').hidden)skyDraw(ts/1000,skyN%3);else skyDraw(ts/1000);
